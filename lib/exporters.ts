@@ -33,10 +33,19 @@ export interface ExportTotales {
   costoConfiguracion: number;
   costoCertificacion: number;
   subtotalGeneral: number;
+  // Descuento antes del ITBIS (0 = sin descuento). subtotalGeneral es ANTES del descuento.
+  descuentoPct?: number;
+  descuentoValor?: number;
+  descuentoConcepto?: string;
   itbisPct: number;
   itbisValor: number;
   total: number;
 }
+
+// "Descuento 5% (por pronto pago)"
+const etiquetaDescuento = (t: ExportTotales) =>
+  `Descuento ${t.descuentoPct}%${t.descuentoConcepto ? ` (${t.descuentoConcepto})` : ''}`;
+const tieneDescuento = (t: ExportTotales) => (t.descuentoValor ?? 0) > 0;
 
 export interface ExportEmpresa {
   nombre?: string;
@@ -79,6 +88,7 @@ export interface ExportData {
   showPrices: boolean;
   totales: ExportTotales | null;
   pagos?: ExportPago[];
+  firma?: boolean; // firma y sello de la empresa al final (cotizaciones con precios)
 }
 
 export interface ExportPago {
@@ -103,7 +113,33 @@ const safeName = (nombre: string, ext: string) =>
 /* ------------------------------------------------------------------ */
 /* PDF                                                                 */
 /* ------------------------------------------------------------------ */
-export async function exportarPDF(data: ExportData) {
+// Firma y sello (public/firma-sello.png) como data URL; null si no carga.
+async function cargarFirmaSello(): Promise<string | null> {
+  try {
+    const img = new Image();
+    img.src = '/firma-sello.png';
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = rej; });
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    cv.getContext('2d')!.drawImage(img, 0, 0);
+    return cv.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
+/** El PDF de la cotización como Blob (para adjuntarlo al correo) en vez de descargarlo. */
+export async function pdfCotizacionBlob(data: ExportData): Promise<{ blob: Blob; nombre: string }> {
+  const blob = (await exportarPDF(data, { descargar: false }))!;
+  return { blob, nombre: nombreArchivoPDF(data) };
+}
+
+export function nombreArchivoPDF(data: ExportData): string {
+  const num = data.project.numeroCotizacion?.trim();
+  return num ? safeName(`${num} ${data.project.nombre}`, 'pdf') : safeName(data.project.nombre, 'pdf');
+}
+
+export async function exportarPDF(data: ExportData, opciones: { descargar?: boolean } = {}): Promise<Blob | void> {
   const { default: jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
 
@@ -264,13 +300,13 @@ export async function exportarPDF(data: ExportData) {
 
   // ── TABLA ÚNICA de materiales ────────────────────────────────────────
   const head = showP
-    ? [['Servicio', 'Cantidad', 'Precio', 'Importe']]
+    ? [['Servicio', 'Cant.', 'Unidad', 'Precio', 'Importe']]
     : [['Servicio', 'Cantidad', 'Unidad']];
 
   const bodyRows: any[] = [];
   for (const cat of data.categorias) {
     // Fila separadora de categoría (sutil)
-    const catSpan = showP ? 4 : 3;
+    const catSpan = showP ? 5 : 3;
     bodyRows.push([{
       content: cat.nombre,
       colSpan: catSpan,
@@ -284,13 +320,13 @@ export async function exportarPDF(data: ExportData) {
     }]);
     for (const m of cat.items) {
       bodyRows.push(showP
-        ? [{ content: m.nombre, styles: { fontStyle: 'bold' as const } }, String(m.cantidad), fmtMoney(m.precioUnit), fmtMoney(m.subtotal)]
+        ? [{ content: m.nombre, styles: { fontStyle: 'bold' as const } }, String(m.cantidad), m.unidad, fmtMoney(m.precioUnit), fmtMoney(m.subtotal)]
         : [m.nombre, String(m.cantidad), m.unidad],
       );
       if (m.descripcion) {
         // Descripción en gris, en una fila pegada a la del material.
         const gris = { textColor: [120, 120, 120] as [number, number, number], fontSize: 8, cellPadding: { top: 0, bottom: 6, left: 8, right: 8 } };
-        bodyRows.push([{ content: m.descripcion, styles: gris }, ...Array(showP ? 3 : 2).fill({ content: '', styles: gris })]);
+        bodyRows.push([{ content: m.descripcion, styles: gris }, ...Array(showP ? 4 : 2).fill({ content: '', styles: gris })]);
       }
     }
   }
@@ -312,9 +348,10 @@ export async function exportarPDF(data: ExportData) {
     columnStyles: showP
       ? {
           0: { cellWidth: 'auto' },
-          1: { halign: 'center', cellWidth: 60 },
-          2: { halign: 'right', cellWidth: 90 },
-          3: { halign: 'right', cellWidth: 90 },
+          1: { halign: 'center', cellWidth: 45 },
+          2: { halign: 'center', cellWidth: 55 },
+          3: { halign: 'right', cellWidth: 85 },
+          4: { halign: 'right', cellWidth: 90 },
         }
       : {
           0: { cellWidth: 'auto' },
@@ -331,9 +368,13 @@ export async function exportarPDF(data: ExportData) {
     // Subtotal = suma de las líneas (el margen va dentro de cada precio y cada servicio en su
     // propia línea; ver lib/cotizacion-lineas.ts), igual que la factura de INTEG.
     // kind: 'total' = total general (verde lima), 'pago' = abono (verde), 'balance' = saldo pendiente
-    const rows: Array<[string, string, ('total' | 'pago' | 'balance')?]> = [
+    const rows: Array<[string, string, ('total' | 'pago' | 'balance' | 'descuento')?]> = [
       ['Subtotal', fmtMoney(t.subtotalGeneral)],
     ];
+    if (tieneDescuento(t)) {
+      rows.push([etiquetaDescuento(t), `- ${fmtMoney(t.descuentoValor ?? 0)}`, 'descuento']);
+      rows.push(['Subtotal con descuento', fmtMoney(t.subtotalGeneral - (t.descuentoValor ?? 0))]);
+    }
     rows.push([`ITBIS (${t.itbisPct}%)`, fmtMoney(t.itbisValor)]);
     rows.push(['Total General', fmtMoney(t.total), 'total']);
 
@@ -351,11 +392,11 @@ export async function exportarPDF(data: ExportData) {
     autoTable(doc, {
       startY: y + 12,
       body: rows.map(([k, v]) => [k, v]),
-      margin: { left: pageW * 0.52, right: mX },
+      margin: { left: pageW * 0.45, right: mX },
       theme: 'plain',
       styles: { cellPadding: { top: 4, bottom: 4, left: 6, right: 6 } },
       bodyStyles: { fontSize: 10 },
-      columnStyles: { 0: {}, 1: { halign: 'right' } },
+      columnStyles: { 0: {}, 1: { halign: 'right', cellWidth: 115 } },
       didParseCell: (hook) => {
         const kind = rows[hook.row.index]?.[2];
         if (kind === 'total') {
@@ -363,9 +404,9 @@ export async function exportarPDF(data: ExportData) {
           hook.cell.styles.fontSize = 12;
           hook.cell.styles.textColor = brandBlue;
           hook.cell.styles.fillColor = [240, 246, 252];
-        } else if (kind === 'pago') {
+        } else if (kind === 'pago' || kind === 'descuento') {
           hook.cell.styles.textColor = [22, 130, 90];
-          hook.cell.styles.fontSize = 9;
+          hook.cell.styles.fontSize = kind === 'pago' ? 9 : 10;
         } else if (kind === 'balance') {
           hook.cell.styles.fontStyle = 'bold';
           hook.cell.styles.fontSize = 11;
@@ -392,6 +433,29 @@ export async function exportarPDF(data: ExportData) {
     doc.text(lines, mX, y);
   }
 
+  // ── FIRMA Y SELLO ────────────────────────────────────────────────────
+  if (data.firma) {
+    const firma = await cargarFirmaSello();
+    const pageH = doc.internal.pageSize.getHeight();
+    const lastY = (doc as any).lastAutoTable?.finalY ?? y;
+    let fy = Math.max(lastY, y) + 30;
+    if (data.project.notas) fy += 20 + doc.splitTextToSize(data.project.notas, pageW - mX * 2).length * 11;
+    const alto = 105;
+    if (fy + alto > pageH - 40) { doc.addPage(); fy = 60; }
+    const ancho = 160;
+    const x0 = pageW - mX - ancho;
+    if (firma) doc.addImage(firma, 'PNG', x0 + 10, fy, ancho - 20, (ancho - 20) * (566 / 800));
+    const lineaY = fy + (ancho - 20) * (566 / 800) + 2;
+    doc.setDrawColor(150, 150, 150);
+    doc.setLineWidth(0.5);
+    doc.line(x0, lineaY, pageW - mX, lineaY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(110, 110, 110);
+    doc.text('Autorizado por', x0 + ancho / 2, lineaY + 11, { align: 'center' });
+    doc.text(emp?.nombre ?? '', x0 + ancho / 2, lineaY + 22, { align: 'center' });
+  }
+
   // ── PIE DE PÁGINA ────────────────────────────────────────────────────
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
@@ -403,7 +467,8 @@ export async function exportarPDF(data: ExportData) {
     doc.text(`Página ${i} de ${pages}`, pageW - mX, h - 20, { align: 'right' });
   }
 
-  doc.save(safeName(data.project.nombre, 'pdf'));
+  if (opciones.descargar === false) return doc.output('blob');
+  doc.save(nombreArchivoPDF(data));
 }
 
 /* ------------------------------------------------------------------ */
@@ -489,6 +554,7 @@ export async function exportarExcel(data: ExportData) {
     // Subtotal consolidado (sin desglosar margen ni costos internos al cliente)
     const filas: [string, number][] = [
       ['Subtotal', t.subtotalGeneral],
+      ...(tieneDescuento(t) ? [[etiquetaDescuento(t), -(t.descuentoValor ?? 0)] as [string, number]] : []),
       [`ITBIS (${t.itbisPct}%)`, t.itbisValor],
       ['TOTAL GENERAL', t.total],
     ];
@@ -606,11 +672,11 @@ export async function exportarWord(data: ExportData) {
   if (data.project.numeroFactura) metaParts.push(`Factura #: ${data.project.numeroFactura}`);
   if (data.project.cliente) metaParts.push(`Cliente: ${data.project.cliente}`);
   if (data.project.ubicacion) metaParts.push(`Ubicación: ${data.project.ubicacion}`);
-  metaParts.push(`Categoría: ${data.project.categoriaCable ?? 'Cat6'}`);
+  if (data.project.categoriaCable) metaParts.push(`Categoría: ${data.project.categoriaCable}`);
   if (data.project.marca) metaParts.push(`Marca de equipos: ${data.project.marca}`);
   metaParts.push(`Fecha: ${fmtFecha(data.project.fecha)}`);
   children.push(new Paragraph({ children: [new TextRun({ text: metaParts.join('  |  '), size: 18, color: '555555' })] }));
-  children.push(new Paragraph({
+  if (data.resumen.totalPuntos > 0) children.push(new Paragraph({
     children: [new TextRun({
       text: `Puntos: ${data.resumen.totalPuntos}  |  Cajas: ${data.resumen.totalCajas}  |  Cable: ${Math.round(data.resumen.totalCableMetros)} m  |  Puntos PoE: ${data.resumen.puntosPoE}`,
       size: 18, color: '555555',
@@ -656,6 +722,7 @@ export async function exportarWord(data: ExportData) {
     // Subtotal consolidado (sin desglosar margen ni costos internos al cliente)
     const filas: [string, string, boolean][] = [
       ['Subtotal', fmtMoney(t.subtotalGeneral), false],
+      ...(tieneDescuento(t) ? [[etiquetaDescuento(t), `- ${fmtMoney(t.descuentoValor ?? 0)}`, false] as [string, string, boolean]] : []),
       [`ITBIS (${t.itbisPct}%)`, fmtMoney(t.itbisValor), false],
       ['TOTAL GENERAL', fmtMoney(t.total), true],
     ];

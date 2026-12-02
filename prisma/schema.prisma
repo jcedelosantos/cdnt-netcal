@@ -107,6 +107,11 @@ model Project {
   costoConfiguracion  Float    @default(0)
   costoCertificacion  Float    @default(0)
   itbis               Float    @default(18)
+  // Descuento comercial (ej. 5% "por pronto pago"): se resta del subtotal ANTES del ITBIS.
+  descuentoPct        Float    @default(0)
+  descuentoConcepto   String?
+  // Cotización de líneas libres: sin puntos ni materiales automáticos, solo las líneas que se agregan.
+  soloLineas          Boolean  @default(false)
   notas               String?
   origen              String   @default("interno") // "interno" | "web" (estimador de cedanet.net)
   inventoryClientId   String?  // Link a cliente de inventario
@@ -119,10 +124,32 @@ model Project {
   pagos               Pago[]
   asignaciones        ProyectoAsignacion[]
   jornadas            Jornada[]
+  envios              EnvioCotizacion[]
 
   @@index([userId])
   @@index([inventoryClientId])
   @@index([origen])
+}
+
+// Historial de envíos de la cotización por correo (quién, cuándo, a quién y qué adjuntos).
+model EnvioCotizacion {
+  id               String   @id @default(cuid())
+  projectId        String
+  enviadoPor       String   // correo del usuario que lo envió
+  para             String
+  cc               String?
+  asunto           String
+  mensaje          String?
+  adjuntos         String   // nombres de archivo separados por " | "
+  numeroCotizacion String?
+  totalCents       Int?
+  estado           String   // "enviado" | "error"
+  error            String?
+  proveedorId      String?  // id del correo en Resend
+  createdAt        DateTime @default(now())
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 model ProjectPoint {

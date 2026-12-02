@@ -71,6 +71,7 @@ interface ProjectForm {
   incluyeUPS: boolean;
   notas: string;
   puntos: PuntoForm[];
+  soloLineas: boolean;
 }
 
 export default function ProjectFormClient() {
@@ -124,6 +125,7 @@ export default function ProjectFormClient() {
     incluyeUPS: false,
     notas: '',
     puntos: [{ tipo: 'datos', cantidad: 10, distancia: 30 }],
+    soloLineas: false,
   });
 
   const updateField = useCallback((field: string, value: any) => {
@@ -203,13 +205,14 @@ export default function ProjectFormClient() {
       toast.error('El nombre del proyecto es requerido');
       return;
     }
-    if ((form?.puntos?.length ?? 0) === 0) {
+    if (!form?.soloLineas && (form?.puntos?.length ?? 0) === 0) {
       toast.error('Debe agregar al menos un tipo de punto');
       return;
     }
     setLoading(true);
     try {
       const payload: any = { ...form };
+      if (form?.soloLineas) payload.puntos = [];
       if (selectedClient) {
         payload.inventoryClientId = selectedClient.id;
         payload.cliente = selectedClient.nombre;
@@ -236,12 +239,15 @@ export default function ProjectFormClient() {
     }
   };
 
-  const steps = [
-    { title: 'Información General', icon: Building2 },
-    { title: 'Puntos de Red', icon: Network },
-    { title: 'Configuración Técnica', icon: Settings2 },
-    { title: 'Equipos', icon: Server },
-  ];
+  // Líneas libres: solo la información general; las líneas se agregan en el proyecto.
+  const steps = form?.soloLineas
+    ? [{ title: 'Información General', icon: Building2 }]
+    : [
+        { title: 'Información General', icon: Building2 },
+        { title: 'Puntos de Red', icon: Network },
+        { title: 'Configuración Técnica', icon: Settings2 },
+        { title: 'Equipos', icon: Server },
+      ];
 
   return (
     <div className="p-4 lg:p-8 max-w-4xl mx-auto">
@@ -291,6 +297,27 @@ export default function ProjectFormClient() {
               <CardDescription>Datos básicos del proyecto</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Tipo de cotización</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { libre: false, titulo: 'Cableado por puntos', detalle: 'Calcula cable, canalización y equipos a partir de los puntos de red.' },
+                    { libre: true, titulo: 'Líneas libres', detalle: 'Sin puntos ni materiales automáticos: agregas cada línea con su cantidad, unidad y precio.' },
+                  ].map((o) => (
+                    <button
+                      key={o.titulo}
+                      type="button"
+                      onClick={() => { updateField('soloLineas', o.libre); setStep(0); }}
+                      className={`text-left rounded-lg border p-3 transition-colors ${
+                        !!form?.soloLineas === o.libre ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted'
+                      }`}
+                    >
+                      <p className="text-sm font-medium">{o.titulo}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{o.detalle}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Nombre del proyecto *</Label>
@@ -632,7 +659,9 @@ export default function ProjectFormClient() {
           </Button>
         ) : (
           <Button onClick={handleSubmit} disabled={loading} className="bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-700 hover:to-teal-600">
-            {loading ? 'Calculando...' : (
+            {loading ? (form?.soloLineas ? 'Creando...' : 'Calculando...') : form?.soloLineas ? (
+              <><Calculator className="w-4 h-4 mr-2" /> Crear cotización</>
+            ) : (
               <><Calculator className="w-4 h-4 mr-2" /> Calcular Materiales</>
             )}
           </Button>

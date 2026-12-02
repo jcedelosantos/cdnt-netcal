@@ -17,7 +17,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 
     const project = await withRetry(() => prisma.project.findFirst({
       where: { id, userId },
-      include: { puntos: true, materiales: true, pagos: { orderBy: { fecha: 'asc' } } },
+      include: {
+        puntos: true, materiales: true, pagos: { orderBy: { fecha: 'asc' } },
+        envios: { orderBy: { createdAt: 'desc' }, take: 50 },
+        inventoryClient: { select: { email: true } },
+      },
     }));
 
     if (!project) return NextResponse.json({ error: 'Proyecto no encontrado' }, { status: 404 });
@@ -42,7 +46,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       distanciaPromedio: project?.distanciaPromedio ?? 30,
       modoAvanzado: project?.modoAvanzado ?? false,
     };
-    const resultado = calcularMateriales(config);
+    const calculado = calcularMateriales(config);
+    // Líneas libres: sin resumen de cableado ni alertas de puntos.
+    const resultado = project.soloLineas
+      ? { ...calculado, materiales: [], alertas: [], resumen: { ...calculado.resumen, totalPuntos: 0, totalCajas: 0, totalCableMetros: 0, puntosPoE: 0 } }
+      : calculado;
 
     return NextResponse.json({
       project: {
@@ -58,6 +66,10 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
           ...p,
           fecha: p?.fecha?.toISOString?.() ?? null,
           createdAt: p?.createdAt?.toISOString?.() ?? null,
+        })),
+        envios: ((project as any)?.envios ?? []).map((e: any) => ({
+          ...e,
+          createdAt: e?.createdAt?.toISOString?.() ?? null,
         })),
       },
       resultado,
@@ -135,7 +147,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 
     let resultado: any = null;
 
-    if (recalculate) {
+    // Un proyecto de líneas libres nunca recalcula: borraría y regeneraría materiales automáticos.
+    if (recalculate && !existing.soloLineas) {
       const config: ConfigProyecto = {
         puntos: (updatedProject?.puntos ?? []).map((p: any) => ({
           tipo: p?.tipo ?? 'datos',

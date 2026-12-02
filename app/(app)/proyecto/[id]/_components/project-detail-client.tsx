@@ -23,7 +23,7 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { exportarPDF, exportarExcel, exportarWord, type ExportData } from '@/lib/exporters';
+import { exportarPDF, exportarExcel, exportarWord, pdfCotizacionBlob, type ExportData } from '@/lib/exporters';
 import { lineasCotizacion } from '@/lib/cotizacion-lineas';
 
 const CATEGORIA_ICONS: Record<string, any> = {
@@ -83,8 +83,13 @@ export default function ProjectDetailClient({ projectId }: Props) {
   const [cotizacion, setCotizacion] = useState({
     itbis: 18, margenGanancia: 0, costoManoObra: 0,
     costoTransporte: 0, costoConfiguracion: 0, costoCertificacion: 0,
-    marca: '',
+    marca: '', descuentoPct: 0, descuentoConcepto: '',
   });
+  // Enviar por correo (cotización + propuesta adjuntas) e historial de envíos
+  const [envioAbierto, setEnvioAbierto] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [envio, setEnvio] = useState({ para: '', cc: '', asunto: '', mensaje: '', adjuntarCotizacion: true });
+  const [archivosExtra, setArchivosExtra] = useState<File[]>([]);
   const [marcas, setMarcas] = useState<string[]>([]);
   // Producto de referencia usado al aplicar la marca, por id de material (solo informativo)
   const [modelos, setModelos] = useState<Record<string, string>>({});
@@ -130,6 +135,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
         costoConfiguracion: p?.costoConfiguracion ?? 0,
         costoCertificacion: p?.costoCertificacion ?? 0,
         marca: p?.marca ?? '',
+        descuentoPct: p?.descuentoPct ?? 0,
+        descuentoConcepto: p?.descuentoConcepto ?? '',
       });
       // Init prices and quantities from stored materials
       const storedPrices: Record<string, number> = {};
@@ -441,7 +448,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
         cliente: project?.cliente ?? undefined,
         clienteRNC: project?.clienteRNC ?? undefined,
         ubicacion: project?.ubicacion ?? undefined,
-        categoriaCable: project?.categoriaCable ?? 'Cat6',
+        // Líneas libres: no es un cableado, no lleva "Categoría cable".
+        categoriaCable: project?.soloLineas ? undefined : (project?.categoriaCable ?? 'Cat6'),
         marca: cotizacion?.marca || undefined,
         fecha: project?.fecha ?? undefined,
         facturadoEn: project?.facturadoEn ?? undefined,
@@ -468,6 +476,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
             costoConfiguracion: cotizacion?.costoConfiguracion ?? 0,
             costoCertificacion: cotizacion?.costoCertificacion ?? 0,
             subtotalGeneral: t.subtotalGeneral,
+            descuentoPct: t.descuentoPct,
+            descuentoValor: t.descuentoValor,
+            descuentoConcepto: cotizacion?.descuentoConcepto?.trim() || undefined,
             itbisPct: cotizacion?.itbis ?? 18,
             itbisValor: t.itbisValor,
             total: t.total,
@@ -478,6 +489,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
         concepto: p?.concepto ?? 'Pago',
         monto: p?.monto ?? 0,
       })),
+      // Firma y sello de la empresa en toda cotización con precios
+      firma: showPrices,
     };
   };
 
@@ -548,34 +561,60 @@ export default function ProjectDetailClient({ projectId }: Props) {
     }
   };
 
+  // Abre el formulario de envío con el correo del cliente y un mensaje listo para editar.
   const handleEnviarCorreo = () => {
     const t = showPrices ? calcularTotalesCotizacion() : null;
     const sim = moneda === 'USD' ? 'US$' : 'RD$';
-    const res = resultado?.resumen ?? {};
+    const num = project?.numeroCotizacion ? ` ${project.numeroCotizacion}` : '';
     const lineas: string[] = [];
-    lineas.push(`Estimado/a ${project?.cliente ?? 'cliente'},`);
+    lineas.push(`Saludos${project?.cliente ? `, ${project.cliente}` : ''}:`);
     lineas.push('');
-    lineas.push(`A continuación le compartimos la ${showPrices ? 'cotización' : 'lista de materiales'} del proyecto "${project?.nombre ?? ''}".`);
-    lineas.push('');
-    lineas.push(`Resumen técnico:`);
-    lineas.push(`• Puntos: ${res?.totalPuntos ?? 0}`);
-    lineas.push(`• Cable estimado: ${Math.round(res?.totalCableMetros ?? 0)} m`);
-    lineas.push(`• Cajas de cable: ${res?.totalCajas ?? 0}`);
+    lineas.push(`Le compartimos la ${showPrices ? 'cotización' : 'lista de materiales'}${num} del proyecto "${project?.nombre ?? ''}".${archivosExtra.length ? ' También va adjunta la propuesta.' : ''}`);
     if (t) {
       lineas.push('');
-      lineas.push(`TOTAL: ${sim} ${t.total.toLocaleString('es-DO', { minimumFractionDigits: 2 })}`);
+      lineas.push(`Total: ${sim} ${t.total.toLocaleString('es-DO', { minimumFractionDigits: 2 })} (ITBIS incluido).`);
     }
     lineas.push('');
-    lineas.push('Adjunto encontrará el documento en PDF con el detalle completo.');
-    lineas.push('');
-    lineas.push('Saludos cordiales,');
-    if (empresa?.empresaNombre) lineas.push(empresa.empresaNombre);
-    if (empresa?.empresaTelefono) lineas.push(`Tel: ${empresa.empresaTelefono}`);
+    lineas.push('Quedamos atentos a cualquier pregunta.');
+    setEnvio((e) => ({
+      ...e,
+      para: e.para || project?.inventoryClient?.email || '',
+      cc: e.cc || 'cedanets@gmail.com',
+      asunto: e.asunto || `${showPrices ? 'Cotización' : 'Materiales'}${num} - ${project?.nombre ?? 'Proyecto'}`,
+      mensaje: e.mensaje || lineas.join('\n'),
+    }));
+    setEnvioAbierto(true);
+  };
 
-    const asunto = `${showPrices ? 'Cotización' : 'Materiales'} - ${project?.nombre ?? 'Proyecto'}`;
-    const mailto = `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(lineas.join('\n'))}`;
-    window.location.href = mailto;
-    toast.info('Abriendo tu cliente de correo. Recuerda adjuntar el PDF exportado.');
+  const enviarPorCorreo = async () => {
+    if (!envio.para.trim()) { toast.error('Escribe el correo del cliente'); return; }
+    if (!envio.adjuntarCotizacion && archivosExtra.length === 0) { toast.error('No hay nada adjunto'); return; }
+    setEnviando(true);
+    try {
+      const fd = new FormData();
+      fd.append('para', envio.para);
+      fd.append('cc', envio.cc);
+      fd.append('asunto', envio.asunto);
+      fd.append('mensaje', envio.mensaje);
+      if (showPrices) fd.append('totalCents', String(Math.round(calcularTotalesCotizacion().total * 100)));
+      if (envio.adjuntarCotizacion) {
+        const { blob, nombre } = await pdfCotizacionBlob(buildExportData());
+        fd.append('adjuntos', new File([blob], nombre, { type: 'application/pdf' }));
+      }
+      for (const f of archivosExtra) fd.append('adjuntos', f);
+      const res = await fetch(`/api/projects/${projectId}/enviar`, { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (data?.envio) setProject((p: any) => ({ ...(p ?? {}), envios: [data.envio, ...((p?.envios) ?? [])] }));
+      if (!res.ok) { toast.error(data?.error ?? 'No se pudo enviar el correo'); return; }
+      toast.success(`Enviado a ${data.envio?.para ?? envio.para}`);
+      setEnvioAbierto(false);
+      setArchivosExtra([]);
+      setEnvio({ para: '', cc: '', asunto: '', mensaje: '', adjuntarCotizacion: true });
+    } catch {
+      toast.error('No se pudo enviar el correo');
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const handleExport = async (formato: 'pdf' | 'excel' | 'word') => {
@@ -614,12 +653,14 @@ export default function ProjectDetailClient({ projectId }: Props) {
     const subtotalMateriales = actuales.reduce((acc: number, m: any) => acc + m.cantidad * m.precioUnit, 0);
     const margen = subtotalMateriales * ((cotizacion?.margenGanancia ?? 0) / 100);
     const costosAdicionales = (cotizacion?.costoManoObra ?? 0) + (cotizacion?.costoTransporte ?? 0) + (cotizacion?.costoConfiguracion ?? 0) + (cotizacion?.costoCertificacion ?? 0);
-    const { subtotalCents, itbisCents, totalCents } = lineasCotizacion(actuales, cotizacion);
+    const { subtotalCents, descuentoPct, descuentoCents, itbisCents, totalCents } = lineasCotizacion(actuales, cotizacion);
     return {
       subtotalMateriales: Math.round(subtotalMateriales * 100) / 100,
       margen: Math.round(margen * 100) / 100,
       costosAdicionales: Math.round(costosAdicionales * 100) / 100,
       subtotalGeneral: subtotalCents / 100,
+      descuentoPct,
+      descuentoValor: descuentoCents / 100,
       itbisValor: itbisCents / 100,
       total: totalCents / 100,
     };
@@ -758,7 +799,7 @@ export default function ProjectDetailClient({ projectId }: Props) {
             </div>
             <p className="text-sm text-muted-foreground mt-1">
               {project?.cliente ?? ''}{project?.cliente && project?.ubicacion ? ' • ' : ''}{project?.ubicacion ?? ''}
-              {' • '}{project?.categoriaCable ?? 'Cat6'}
+              {!project?.soloLineas && <>{' • '}{project?.categoriaCable ?? 'Cat6'}</>}
             </p>
             {project?.aprobado && project?.aprobadoEn && (
               <p className="text-xs text-green-600 mt-0.5">Aprobado el {fmtFecha(project.aprobadoEn)}</p>
@@ -836,7 +877,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
         </div>
       </FadeIn>
 
-      {/* Resumen */}
+      {/* Resumen (no aplica a una cotización de líneas libres) */}
+      {!project?.soloLineas && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         {[
           { label: 'Puntos totales', value: resumen?.totalPuntos ?? 0, icon: Network, color: 'bg-blue-100 text-blue-600' },
@@ -864,6 +906,7 @@ export default function ProjectDetailClient({ projectId }: Props) {
           );
         })}
       </div>
+      )}
 
       {/* Alertas */}
       {alertas.length > 0 && (
@@ -1219,6 +1262,15 @@ export default function ProjectDetailClient({ projectId }: Props) {
                   <label className="text-xs text-muted-foreground">ITBIS (%)</label>
                   <Input type="number" min={0} value={cotizacion?.itbis ?? 18} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCotizacion((p) => ({ ...(p ?? {}), itbis: parseFloat(e.target.value) || 18 }))} />
                 </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground">Descuento (%)</label>
+                  <Input type="number" min={0} max={100} step={0.5} value={cotizacion?.descuentoPct ?? 0} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCotizacion((p) => ({ ...(p ?? {}), descuentoPct: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) }))} />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs text-muted-foreground">Motivo del descuento (sale en la cotización)</label>
+                  <Input placeholder="Ej: por pronto pago o saldo completo" value={cotizacion?.descuentoConcepto ?? ''} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCotizacion((p) => ({ ...(p ?? {}), descuentoConcepto: e.target.value }))} />
+                  <p className="text-[11px] text-muted-foreground">Se resta del subtotal antes del ITBIS. Guarda los precios para que quede en la cotización.</p>
+                </div>
               </div>
 
               {totalesCot && (
@@ -1248,6 +1300,18 @@ export default function ProjectDetailClient({ projectId }: Props) {
                     <span>Subtotal general:</span>
                     <span className="font-mono">{fmtMonto(totalesCot.subtotalGeneral)}</span>
                   </div>
+                  {(totalesCot?.descuentoValor ?? 0) > 0 && (
+                    <>
+                      <div className="flex justify-between text-sm text-green-700">
+                        <span>Descuento {totalesCot.descuentoPct}%{cotizacion?.descuentoConcepto?.trim() ? ` (${cotizacion.descuentoConcepto.trim()})` : ''}:</span>
+                        <span className="font-mono">− {fmtMonto(totalesCot.descuentoValor)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span>Subtotal con descuento:</span>
+                        <span className="font-mono">{fmtMonto(totalesCot.subtotalGeneral - totalesCot.descuentoValor)}</span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between text-sm">
                     <span>ITBIS ({cotizacion?.itbis}%):</span>
                     <span className="font-mono">{fmtMonto(totalesCot.itbisValor)}</span>
@@ -1472,6 +1536,97 @@ export default function ProjectDetailClient({ projectId }: Props) {
           </Card>
         </FadeIn>
       )}
+
+      {/* Historial de envíos por correo */}
+      {(project?.envios ?? []).length > 0 && (
+        <FadeIn>
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="font-display flex items-center gap-2">
+                <Mail className="w-5 h-5 text-primary" />
+                Envíos al cliente
+              </CardTitle>
+              <CardDescription>Cada vez que se envió esta cotización por correo</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {(project?.envios ?? []).map((e: any) => (
+                <div key={e.id} className={`rounded-lg border p-3 text-sm ${e.estado === 'error' ? 'border-red-200 bg-red-50' : ''}`}>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium">{e.estado === 'error' ? 'No se envió' : 'Enviado'} a {e.para}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {e.createdAt ? new Date(e.createdAt).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                    </span>
+                  </div>
+                  {e.cc && <p className="text-xs text-muted-foreground">CC: {e.cc}</p>}
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {e.asunto}{e.totalCents ? ` · Total RD$ ${(e.totalCents / 100).toLocaleString('es-DO', { minimumFractionDigits: 2 })}` : ''} · por {e.enviadoPor}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Adjuntos: {e.adjuntos}</p>
+                  {e.error && <p className="text-xs text-red-700 mt-1">{e.error}</p>}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </FadeIn>
+      )}
+
+      <Dialog open={envioAbierto} onOpenChange={(open) => { if (!enviando) setEnvioAbierto(open); }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Enviar por correo</DialogTitle>
+            <DialogDescription>
+              Sale desde el correo de Cedanet con los PDF adjuntos y queda en el historial del proyecto.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">Para (separa varios con coma)</label>
+              <Input type="email" multiple placeholder="cliente@empresa.com" value={envio.para} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnvio((v) => ({ ...v, para: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">CC</label>
+              <Input value={envio.cc} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnvio((v) => ({ ...v, cc: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">Asunto</label>
+              <Input value={envio.asunto} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnvio((v) => ({ ...v, asunto: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">Mensaje</label>
+              <Textarea rows={7} value={envio.mensaje} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEnvio((v) => ({ ...v, mensaje: e.target.value }))} />
+            </div>
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-xs font-medium">Adjuntos</p>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={envio.adjuntarCotizacion} onChange={(e) => setEnvio((v) => ({ ...v, adjuntarCotizacion: e.target.checked }))} />
+                Cotización {project?.numeroCotizacion ?? ''} (PDF con firma y sello)
+              </label>
+              {archivosExtra.map((f, i) => (
+                <div key={i} className="flex items-center justify-between text-sm">
+                  <span className="truncate">{f.name} <span className="text-xs text-muted-foreground">({(f.size / 1024 / 1024).toFixed(1)} MB)</span></span>
+                  <Button variant="ghost" size="sm" onClick={() => setArchivosExtra((a) => a.filter((_, j) => j !== i))}>Quitar</Button>
+                </div>
+              ))}
+              <label className="inline-flex items-center gap-1 text-sm text-primary cursor-pointer">
+                <Plus className="w-4 h-4" /> Adjuntar propuesta u otro PDF
+                <input
+                  type="file" accept="application/pdf,image/png,image/jpeg" multiple className="hidden"
+                  onChange={(e) => { const fs = Array.from(e.target.files ?? []); setArchivosExtra((a) => [...a, ...fs]); e.target.value = ''; }}
+                />
+              </label>
+            </div>
+            {showPrices && (
+              <p className="text-[11px] text-muted-foreground">Se envía lo que está guardado. Si cambiaste precios o el descuento, guarda antes de enviar.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEnvioAbierto(false)} disabled={enviando}>Cancelar</Button>
+            <Button onClick={enviarPorCorreo} disabled={enviando}>
+              <Mail className="w-4 h-4 mr-1" /> {enviando ? 'Enviando...' : 'Enviar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!vistaPrevia} onOpenChange={(open) => { if (!open && !facturando) cerrarVistaPrevia(); }}>
         <DialogContent className="max-w-4xl h-[90vh] flex flex-col">
