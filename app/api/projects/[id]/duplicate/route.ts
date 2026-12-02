@@ -58,6 +58,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
           projectId: newProject.id,
           categoria: m?.categoria ?? '',
           nombre: m?.nombre ?? '',
+          descripcion: m?.descripcion ?? null,
           cantidad: m?.cantidad ?? 0,
           unidad: m?.unidad ?? 'und',
           precioUnit: m?.precioUnit ?? 0,

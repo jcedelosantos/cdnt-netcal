@@ -10,6 +10,8 @@
  * - Todo en centavos y con el ITBIS redondeado por línea, igual que INTEG (computeTotals en
  *   integ-app/api/src/lib/client-invoices.ts). Si se calcula distinto, el total de la factura no
  *   coincide con el de la cotización por algún centavo.
+ * - Descuento (ej. 5% por pronto pago): se resta del subtotal ANTES del ITBIS, y el ITBIS se calcula
+ *   sobre el subtotal ya descontado. Sin descuento el cálculo queda exactamente como antes.
  */
 
 export type MaterialCotizable = {
@@ -27,6 +29,7 @@ export type CondicionesCotizacion = {
   costoConfiguracion?: number | null;
   costoCertificacion?: number | null;
   itbis?: number | null;
+  descuentoPct?: number | null;
 };
 
 export type LineaCotizacion = {
@@ -83,6 +86,11 @@ export function lineasCotizacion(materiales: MaterialCotizable[], c: Condiciones
   }
 
   const subtotalCents = lineas.reduce((acc, l) => acc + l.importeCents, 0);
-  const itbisCents = lineas.reduce((acc, l) => acc + l.itbisCents, 0);
-  return { lineas, subtotalCents, itbisCents, totalCents: subtotalCents + itbisCents };
+  const descuentoPct = Math.min(Math.max(c.descuentoPct ?? 0, 0), 100);
+  const descuentoCents = descuentoPct > 0 ? Math.round((subtotalCents * descuentoPct) / 100) : 0;
+  const baseCents = subtotalCents - descuentoCents;
+  const itbisCents = descuentoCents > 0
+    ? itbisDe(baseCents)
+    : lineas.reduce((acc, l) => acc + l.itbisCents, 0);
+  return { lineas, subtotalCents, descuentoPct, descuentoCents, baseCents, itbisCents, totalCents: baseCents + itbisCents };
 }

@@ -39,12 +39,22 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     if (cotizacion && typeof cotizacion === 'object') {
       const cotData: any = {};
       const cotFields = ['incluyeCotizacion', 'margenGanancia', 'costoManoObra',
-        'costoTransporte', 'costoConfiguracion', 'costoCertificacion', 'itbis', 'moneda', 'marca'];
+        'costoTransporte', 'costoConfiguracion', 'costoCertificacion', 'itbis', 'moneda', 'marca',
+        'descuentoPct', 'descuentoConcepto'];
       for (const f of cotFields) {
         if (cotizacion[f] !== undefined) cotData[f] = cotizacion[f];
       }
       if (cotData.marca !== undefined) {
         cotData.marca = typeof cotData.marca === 'string' && cotData.marca.trim() ? cotData.marca.trim() : null;
+      }
+      if (cotData.descuentoPct !== undefined) {
+        const pct = parseFloat(String(cotData.descuentoPct)) || 0;
+        if (pct < 0 || pct > 100) return NextResponse.json({ error: 'El descuento tiene que estar entre 0 y 100%' }, { status: 400 });
+        cotData.descuentoPct = pct;
+      }
+      if (cotData.descuentoConcepto !== undefined) {
+        cotData.descuentoConcepto = typeof cotData.descuentoConcepto === 'string' && cotData.descuentoConcepto.trim()
+          ? cotData.descuentoConcepto.trim().slice(0, 120) : null;
       }
       if (Object.keys(cotData).length > 0) {
         await prisma.project.update({ where: { id }, data: cotData });

@@ -94,8 +94,9 @@ export async function POST(req: Request) {
       switchPuertos, switchPoE, switchPuertosPoE, gabineteRU,
       incluyeUPS, incluyeCotizacion, margenGanancia, costoManoObra,
       costoTransporte, costoConfiguracion, costoCertificacion, itbis,
-      notas, puntos,
+      notas, puntos, soloLineas,
     } = body ?? {};
+    const libre = soloLineas === true;
 
     // Resolve inventory client: use existing ID or create new from name
     let resolvedClientId = inventoryClientId ?? null;
@@ -152,8 +153,11 @@ export async function POST(req: Request) {
         costoCertificacion: costoCertificacion ?? 0,
         itbis: itbis ?? 18,
         notas: notas ?? null,
+        soloLineas: libre,
+        // Líneas libres: se cotiza con precios desde el inicio y sin puntos de red.
+        ...(libre ? { incluyeCotizacion: true } : {}),
         puntos: {
-          create: (puntos ?? []).map((p: any) => ({
+          create: (libre ? [] : (puntos ?? [])).map((p: any) => ({
             tipo: p?.tipo ?? 'datos',
             cantidad: p?.cantidad ?? 1,
             distancia: p?.distancia ?? 30,
@@ -184,10 +188,11 @@ export async function POST(req: Request) {
       modoAvanzado: project?.modoAvanzado ?? false,
     };
 
-    const resultado = calcularMateriales(config);
+    // Líneas libres: ningún material automático (switch, gabinete, cable...); solo lo que se agregue.
+    const resultado = libre ? null : calcularMateriales(config);
 
     // Guardar materiales
-    if ((resultado?.materiales?.length ?? 0) > 0) {
+    if (resultado && (resultado?.materiales?.length ?? 0) > 0) {
       await prisma.projectMaterial.deleteMany({ where: { projectId: project.id } });
       await prisma.projectMaterial.createMany({
         data: (resultado?.materiales ?? []).map((m: any) => ({

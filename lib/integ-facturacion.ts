@@ -10,6 +10,8 @@
  *   INTEG_API_URL                 p. ej. https://integ.cedanet.net
  *   NETPLANNER_FACTURACION_TOKEN  el mismo valor en NetPlanner y en INTEG
  *
+ * Si la cotización tiene descuento, va como discountCents (monto exacto, ver armarPedido).
+ *
  * La factura lleva las MISMAS líneas de la cotización (lib/cotizacion-lineas.ts): cada material con
  * su precio de venta y descripción, y cada servicio (instalación, configuración, etc.) en su línea. Nunca los costos de
  * suplidor ni una línea consolidada.
@@ -30,6 +32,7 @@ export type ProyectoAFacturar = {
   costoTransporte: number;
   costoConfiguracion: number;
   costoCertificacion: number;
+  descuentoPct?: number | null;
   materiales: Array<{ nombre: string; descripcion?: string | null; cantidad: number; unidad?: string | null; precioUnit: number }>;
   inventoryClient?: { email: string | null; telefono: string | null; direccion: string | null } | null;
 };
@@ -76,7 +79,13 @@ export function armarPedido(p: ProyectoAFacturar, enviar: boolean, regimenEspeci
   if (regimenEspecial && p.itbis !== 0) {
     throw new FacturacionError('Un proyecto exonerado (E44) va sin ITBIS: pon el ITBIS del proyecto en 0% y guarda antes de facturar.', 400);
   }
-  const { lineas, subtotalCents } = lineasCotizacion(p.materiales, p);
+  const { lineas, subtotalCents, descuentoCents } = lineasCotizacion(p.materiales, p);
+  // El descuento va a INTEG en MONTO exacto (centavos), nunca en porcentaje: el porcentaje dio error
+  // con la DGII. INTEG lo manda al e-CF como descuento global y calcula el ITBIS sobre lo descontado,
+  // igual que la cotización.
+  if (descuentoCents > 0 && p.itbis !== 18) {
+    throw new FacturacionError('El descuento solo se puede facturar con ITBIS 18%: un proyecto exonerado no lleva descuento global.', 400);
+  }
   if (subtotalCents <= 0) throw new FacturacionError('El proyecto da cero: no hay nada que facturar.', 400);
   // Una línea en cero no va en la factura (no suma nada y confunde al cliente).
   const aFacturar = lineas.filter((l) => l.importeCents > 0);
@@ -108,6 +117,7 @@ export function armarPedido(p: ProyectoAFacturar, enviar: boolean, regimenEspeci
       };
     }),
     note: p.numeroCotizacion ? `Según cotización ${p.numeroCotizacion}` : '',
+    ...(descuentoCents > 0 ? { discountCents: descuentoCents } : {}),
     send: enviar,
     ...(regimenEspecial ? { specialRegime: true } : {}),
   };
