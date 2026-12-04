@@ -17,7 +17,7 @@
  * suplidor ni una línea consolidada.
  */
 
-import { lineasCotizacion } from './cotizacion-lineas';
+import { lineasCotizacion, totalesProyecto as totalesDelProyecto } from './cotizacion-lineas';
 
 export type ProyectoAFacturar = {
   id: string;
@@ -61,8 +61,7 @@ export function integConfigurado(): boolean {
 
 // Mismo cálculo que la cotización (pantalla del proyecto y PDF), sobre lo que está GUARDADO en la base.
 export function totalesProyecto(p: ProyectoAFacturar) {
-  const { subtotalCents, itbisCents, totalCents } = lineasCotizacion(p.materiales, p);
-  return { subtotalCents, itbisCents, totalCents };
+  return totalesDelProyecto(p);
 }
 
 // INTEG acepta hasta 100 líneas por factura (projectInvoiceRequestSchema en integ-app).

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { recalcularEstadoPago } from '@/lib/estado-pago';
 import { withRetry } from '@/lib/db-utils';
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
@@ -61,6 +62,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       }
     }
 
+    await recalcularEstadoPago(id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Update materiales error:', error);
@@ -100,6 +102,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       },
     });
 
+    await recalcularEstadoPago(id);
     return NextResponse.json({ success: true, material });
   } catch (error: any) {
     console.error('Create material error:', error);

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
+import { estadoPagoProyecto, totalesProyecto } from '@/lib/cotizacion-lineas';
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
@@ -32,13 +33,8 @@ export async function GET(request: Request) {
       invoicedProjects: projects.filter((p) => p.numeroFactura).length,
       totalInvoiced: projects
         .filter((p) => p.numeroFactura)
-        .reduce((sum, p) => {
-          const materialsTotal = p.materiales?.reduce(
-            (m: number, mat: any) => m + (mat.subtotal || 0),
-            0
-          ) || 0;
-          return sum + materialsTotal;
-        }, 0),
+        // Total facturado = total de la factura (margen, servicios, descuento e ITBIS), no el costo.
+        .reduce((sum, p) => sum + totalesProyecto(p).totalCents / 100, 0),
       totalMaterialsCost: projects.reduce((sum, p) => {
         return (
           sum +
@@ -46,7 +42,7 @@ export async function GET(request: Request) {
         );
       }, 0),
       pendingPayment: projects.filter(
-        (p) => p.numeroFactura && p.estadoPago !== 'pagado'
+        (p) => p.numeroFactura && estadoPagoProyecto(totalesProyecto(p).totalCents, p.pagos ?? []) !== 'pagado'
       ).length,
     };
 

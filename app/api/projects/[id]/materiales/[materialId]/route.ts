@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { recalcularEstadoPago } from '@/lib/estado-pago';
 
 export async function DELETE(
   req: Request,
@@ -23,6 +24,7 @@ export async function DELETE(
     if (!material) return NextResponse.json({ error: 'Material no encontrado' }, { status: 404 });
 
     await prisma.projectMaterial.delete({ where: { id: params.materialId } });
+    await recalcularEstadoPago(params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Delete material error:', error);
