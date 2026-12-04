@@ -7,6 +7,8 @@ import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
 import { calcularMateriales, type ConfigProyecto } from '@/lib/calculations';
 import { FacturacionError, facturarEnInteg, totalesProyecto } from '@/lib/integ-facturacion';
+import { estadoPagoProyecto } from '@/lib/cotizacion-lineas';
+import { recalcularEstadoPago } from '@/lib/estado-pago';
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
@@ -60,6 +62,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         updatedAt: project?.updatedAt?.toISOString?.() ?? null,
         aprobadoEn: (project as any)?.aprobadoEn?.toISOString?.() ?? null,
         facturadoEn: (project as any)?.facturadoEn?.toISOString?.() ?? null,
+        estadoPago: project.estadoPago === 'anulado'
+          ? 'anulado'
+          : estadoPagoProyecto(totalesProyecto(project as any).totalCents, (project as any).pagos ?? []),
         puntos: project?.puntos ?? [],
         materiales: project?.materiales ?? [],
         pagos: ((project as any)?.pagos ?? []).map((p: any) => ({
@@ -188,9 +193,13 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       }
     }
 
+    // Margen, servicios, ITBIS o materiales pudieron cambiar el total: el estado de pago lo sigue.
+    const estadoPago = await recalcularEstadoPago(id);
+
     return NextResponse.json({
       project: {
         ...(updatedProject ?? {}),
+        estadoPago: estadoPago ?? updatedProject?.estadoPago,
         fecha: updatedProject?.fecha?.toISOString?.() ?? null,
         createdAt: updatedProject?.createdAt?.toISOString?.() ?? null,
         updatedAt: updatedProject?.updatedAt?.toISOString?.() ?? null,

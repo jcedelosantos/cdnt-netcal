@@ -74,7 +74,7 @@ export default function UnifiedDashboard() {
           ).length,
           totalFacturado: projects
             .filter((p: any) => p.numeroFactura)
-            .reduce((sum: number, p: any) => sum + (p.totalFactura || 0), 0),
+            .reduce((sum: number, p: any) => sum + (p.totalGeneral || 0), 0),
         };
 
         const inventarioStats = {

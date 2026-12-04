@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { calcularEstadoPago } from '@/lib/numeracion';
+import { recalcularEstadoPago } from '@/lib/estado-pago';
 
 export async function DELETE(
   req: Request,
@@ -23,16 +23,8 @@ export async function DELETE(
 
     await prisma.pago.delete({ where: { id: params.pagoId } });
 
-    // Recalcular estado de pago
-    const pagos = await prisma.pago.findMany({ where: { projectId: params.id } });
-    const totalPagado = pagos.reduce((acc, p) => acc + p.monto, 0);
-    const totalMateriales = await prisma.projectMaterial.aggregate({
-      where: { projectId: params.id },
-      _sum: { subtotal: true },
-    });
-    const totalCotizado = totalMateriales._sum.subtotal ?? 0;
-    const estadoPago = calcularEstadoPago(totalCotizado, totalPagado);
-    await prisma.project.update({ where: { id: params.id }, data: { estadoPago } });
+    // Recalcular estado de pago contra el total real del proyecto (con descuento e ITBIS)
+    const estadoPago = await recalcularEstadoPago(params.id);
 
     return NextResponse.json({ success: true, estadoPago });
   } catch (error: any) {

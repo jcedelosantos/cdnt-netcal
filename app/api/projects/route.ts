@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
 import { calcularMateriales, type ConfigProyecto } from '@/lib/calculations';
 import { generarNumeroCotizacion } from '@/lib/numeracion';
+import { estadoPagoProyecto, totalesProyecto } from '@/lib/cotizacion-lineas';
 
 export async function GET(req: Request) {
   try {
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
-        include: { puntos: true, materiales: true },
+        include: { puntos: true, materiales: true, pagos: { select: { monto: true } } },
       }),
       prisma.project.count({ where }),
       // Lista de clientes únicos del usuario (para el filtro)
@@ -54,12 +55,14 @@ export async function GET(req: Request) {
     ]));
 
     const data = projects.map((p: any) => {
-      const subtotalMat = (p?.materiales ?? []).reduce((s: number, m: any) => s + (m?.subtotal ?? 0), 0);
-      const costos = (p?.costoManoObra ?? 0) + (p?.costoTransporte ?? 0) + (p?.costoConfiguracion ?? 0) + (p?.costoCertificacion ?? 0);
-      const subtotalGeneral = subtotalMat * (1 + (p?.margenGanancia ?? 0) / 100) + costos;
-      const totalGeneral = subtotalGeneral * (1 + (p?.itbis ?? 18) / 100);
+      // Mismo total que la cotización y la factura (margen, servicios, descuento antes del ITBIS).
+      const { totalCents } = totalesProyecto(p);
+      const totalGeneral = totalCents / 100;
+      const { pagos, ...resto } = p ?? {};
       return {
-        ...(p ?? {}),
+        ...resto,
+        // El estado se deriva aquí contra el total real: el guardado puede venir de antes del descuento.
+        estadoPago: p?.estadoPago === 'anulado' ? 'anulado' : estadoPagoProyecto(totalCents, pagos ?? []),
         fecha: p?.fecha?.toISOString?.() ?? null,
         createdAt: p?.createdAt?.toISOString?.() ?? null,
         updatedAt: p?.updatedAt?.toISOString?.() ?? null,

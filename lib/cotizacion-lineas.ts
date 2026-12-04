@@ -94,3 +94,25 @@ export function lineasCotizacion(materiales: MaterialCotizable[], c: Condiciones
     : lineas.reduce((acc, l) => acc + l.itbisCents, 0);
   return { lineas, subtotalCents, descuentoPct, descuentoCents, baseCents, itbisCents, totalCents: baseCents + itbisCents };
 }
+
+export type ProyectoConTotales = CondicionesCotizacion & { materiales: MaterialCotizable[] };
+
+/**
+ * Total del proyecto: la ÚNICA forma de calcularlo fuera de la pantalla de la cotización (lista de
+ * proyectos, estado de pago, reporte 607, dashboard, facturación). Es lineasCotizacion sin las líneas,
+ * así que aplica el margen, los servicios, el descuento (antes del ITBIS) y redondea igual que la factura.
+ */
+export function totalesProyecto(p: ProyectoConTotales) {
+  const { subtotalCents, descuentoCents, baseCents, itbisCents, totalCents } = lineasCotizacion(p.materiales ?? [], p);
+  return { subtotalCents, descuentoCents, baseCents, itbisCents, totalCents };
+}
+
+export type EstadoPago = 'pendiente' | 'parcial' | 'pagado';
+
+/** Estado de pago comparando lo pagado contra el total REAL del proyecto (con descuento e ITBIS). */
+export function estadoPagoProyecto(totalCents: number, pagos: Array<{ monto: number | null | undefined }>): EstadoPago {
+  const pagadoCents = Math.round(pagos.reduce((acc, p) => acc + (p?.monto ?? 0), 0) * 100);
+  if (pagadoCents <= 0) return 'pendiente';
+  if (pagadoCents >= totalCents) return 'pagado';
+  return 'parcial';
+}

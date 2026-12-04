@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
+import { totalesProyecto } from '@/lib/cotizacion-lineas';
 
 export async function GET(req: Request) {
   try {
@@ -34,17 +35,11 @@ export async function GET(req: Request) {
     );
 
     const filas = projects.map((p: any) => {
-      const subtotalMateriales = (p.materiales ?? []).reduce((acc: number, m: any) => acc + (m.subtotal ?? 0), 0);
-      const margen = subtotalMateriales * ((p.margenGanancia ?? 0) / 100);
-      const subtotalGeneral =
-        subtotalMateriales +
-        margen +
-        (p.costoManoObra ?? 0) +
-        (p.costoTransporte ?? 0) +
-        (p.costoConfiguracion ?? 0) +
-        (p.costoCertificacion ?? 0);
-      const itbisValor = subtotalGeneral * ((p.itbis ?? 18) / 100);
-      const total = subtotalGeneral + itbisValor;
+      // Mismos montos que la factura: monto facturado = subtotal ya descontado, ITBIS sobre ese monto.
+      const { baseCents, itbisCents, totalCents } = totalesProyecto(p);
+      const subtotalGeneral = baseCents / 100;
+      const itbisValor = itbisCents / 100;
+      const total = totalCents / 100;
 
       // NCF sin guion: B01-00000001 → B0100000001
       const ncf = (p.numeroFactura ?? '').replace('-', '');
