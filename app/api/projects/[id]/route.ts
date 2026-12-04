@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
 import { calcularMateriales, type ConfigProyecto } from '@/lib/calculations';
+import { ARCHIVO_SIN_CONTENIDO, archivoJson } from '@/lib/project-archivos';
 import { FacturacionError, facturarEnInteg, totalesProyecto } from '@/lib/integ-facturacion';
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
@@ -20,6 +21,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       include: {
         puntos: true, materiales: true, pagos: { orderBy: { fecha: 'asc' } },
         envios: { orderBy: { createdAt: 'desc' }, take: 50 },
+        archivos: { select: ARCHIVO_SIN_CONTENIDO, orderBy: [{ enviadoEn: 'desc' }, { createdAt: 'desc' }] },
         inventoryClient: { select: { email: true } },
       },
     }));
@@ -71,6 +73,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
           ...e,
           createdAt: e?.createdAt?.toISOString?.() ?? null,
         })),
+        archivos: ((project as any)?.archivos ?? []).map(archivoJson),
       },
       resultado,
     });

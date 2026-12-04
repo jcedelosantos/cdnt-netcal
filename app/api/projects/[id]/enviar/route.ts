@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
 import { lineasCotizacion } from '@/lib/cotizacion-lineas';
+import { ARCHIVO_SIN_CONTENIDO, archivoJson } from '@/lib/project-archivos';
 import { CorreoError, enviarCorreo, listaCorreos, mensajeHtml, type Adjunto } from '@/lib/correo-cotizacion';
 
 // Resend acepta hasta 40 MB por correo (con base64); dejamos margen.
@@ -60,6 +61,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   }
 
   const adjuntos: Adjunto[] = [];
+  const tipos: string[] = [];
   let bytes = 0;
   for (const f of form.getAll('adjuntos')) {
     if (typeof f === 'string') continue;
@@ -70,6 +72,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     bytes += archivo.size;
     if (bytes > MAX_BYTES) return NextResponse.json({ error: 'Los adjuntos pasan de 20 MB.' }, { status: 400 });
     adjuntos.push({ nombre: archivo.name.slice(0, 150), contenido: Buffer.from(await archivo.arrayBuffer()) });
+    tipos.push(archivo.type);
   }
   if (adjuntos.length === 0) return NextResponse.json({ error: 'Falta adjuntar la cotización.' }, { status: 400 });
 
@@ -102,7 +105,31 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       adjuntos,
     });
     const envio = await prisma.envioCotizacion.create({ data: { ...registro, estado: 'enviado', proveedorId } });
-    return NextResponse.json({ envio: { ...envio, createdAt: envio.createdAt.toISOString() } });
+    // Lo que se le mandó queda guardado en las propuestas del proyecto. Si falla, el correo ya salió:
+    // no se reporta como error del envío.
+    const archivos = await prisma
+      .$transaction(
+        adjuntos.map((a, i) =>
+          prisma.projectArchivo.create({
+            data: {
+              projectId: project.id,
+              nombre: a.nombre,
+              tipo: tipos[i],
+              tamano: a.contenido.length,
+              contenido: a.contenido,
+              enviadoEn: envio.createdAt,
+              envioId: envio.id,
+              subidoPor: registro.enviadoPor,
+            },
+            select: ARCHIVO_SIN_CONTENIDO,
+          }),
+        ),
+      )
+      .catch((e) => {
+        console.error('Guardar adjuntos del envío:', e);
+        return [];
+      });
+    return NextResponse.json({ envio: { ...envio, createdAt: envio.createdAt.toISOString() }, archivos: archivos.map(archivoJson) });
   } catch (e: any) {
     const error = e instanceof CorreoError ? e.message : 'Error al enviar el correo';
     if (!(e instanceof CorreoError)) console.error('Enviar cotización error:', e);
