@@ -90,6 +90,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
   const [enviando, setEnviando] = useState(false);
   const [envio, setEnvio] = useState({ para: '', cc: '', asunto: '', mensaje: '', adjuntarCotizacion: true });
   const [archivosExtra, setArchivosExtra] = useState<File[]>([]);
+  const [subidaAbierta, setSubidaAbierta] = useState(false);
+  const [subida, setSubida] = useState<{ archivos: File[]; nota: string; enviadoEn: string }>({ archivos: [], nota: '', enviadoEn: '' });
+  const [subiendo, setSubiendo] = useState(false);
   const [marcas, setMarcas] = useState<string[]>([]);
   // Producto de referencia usado al aplicar la marca, por id de material (solo informativo)
   const [modelos, setModelos] = useState<Record<string, string>>({});
@@ -586,6 +589,35 @@ export default function ProjectDetailClient({ projectId }: Props) {
     setEnvioAbierto(true);
   };
 
+  const subirPropuestas = async () => {
+    if (subida.archivos.length === 0) { toast.error('Elige al menos un archivo'); return; }
+    setSubiendo(true);
+    try {
+      const fd = new FormData();
+      for (const f of subida.archivos) fd.append('archivos', f);
+      fd.append('nota', subida.nota);
+      fd.append('enviadoEn', subida.enviadoEn);
+      const res = await fetch(`/api/projects/${projectId}/archivos`, { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(data?.error ?? 'No se pudo subir'); return; }
+      setProject((p: any) => ({ ...(p ?? {}), archivos: [...(data.archivos ?? []), ...((p?.archivos) ?? [])] }));
+      toast.success(subida.archivos.length === 1 ? 'Propuesta guardada' : `${subida.archivos.length} archivos guardados`);
+      setSubidaAbierta(false);
+      setSubida({ archivos: [], nota: '', enviadoEn: '' });
+    } catch {
+      toast.error('No se pudo subir');
+    } finally {
+      setSubiendo(false);
+    }
+  };
+
+  const borrarArchivo = async (a: any) => {
+    if (!confirm(`¿Quitar "${a.nombre}" del proyecto?`)) return;
+    const res = await fetch(`/api/projects/${projectId}/archivos/${a.id}`, { method: 'DELETE' });
+    if (!res.ok) { toast.error('No se pudo quitar'); return; }
+    setProject((p: any) => ({ ...(p ?? {}), archivos: ((p?.archivos) ?? []).filter((x: any) => x.id !== a.id) }));
+  };
+
   const enviarPorCorreo = async () => {
     if (!envio.para.trim()) { toast.error('Escribe el correo del cliente'); return; }
     if (!envio.adjuntarCotizacion && archivosExtra.length === 0) { toast.error('No hay nada adjunto'); return; }
@@ -604,7 +636,11 @@ export default function ProjectDetailClient({ projectId }: Props) {
       for (const f of archivosExtra) fd.append('adjuntos', f);
       const res = await fetch(`/api/projects/${projectId}/enviar`, { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
-      if (data?.envio) setProject((p: any) => ({ ...(p ?? {}), envios: [data.envio, ...((p?.envios) ?? [])] }));
+      if (data?.envio) setProject((p: any) => ({
+        ...(p ?? {}),
+        envios: [data.envio, ...((p?.envios) ?? [])],
+        archivos: [...(data.archivos ?? []), ...((p?.archivos) ?? [])],
+      }));
       if (!res.ok) { toast.error(data?.error ?? 'No se pudo enviar el correo'); return; }
       toast.success(`Enviado a ${data.envio?.para ?? envio.para}`);
       setEnvioAbierto(false);
@@ -1537,6 +1573,51 @@ export default function ProjectDetailClient({ projectId }: Props) {
         </FadeIn>
       )}
 
+      {/* Propuestas vinculadas al proyecto */}
+      <FadeIn>
+        <Card className="mb-6">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+            <CardTitle className="font-display flex items-center gap-2">
+              <FileText className="w-5 h-5 text-primary" />
+              Propuestas
+            </CardTitle>
+            <Button variant="outline" size="sm" onClick={() => setSubidaAbierta(true)}>
+              <Plus className="w-4 h-4 mr-1" /> Subir
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {(project?.archivos ?? []).length === 0 && (
+              <p className="text-sm text-muted-foreground">Sin propuestas</p>
+            )}
+            {(project?.archivos ?? []).map((a: any) => (
+              <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+                <div className="min-w-0">
+                  <a href={`/api/projects/${projectId}/archivos/${a.id}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline break-all">
+                    {a.nombre}
+                  </a>
+                  <p className="text-xs text-muted-foreground">
+                    {[
+                      a.enviadoEn ? `Enviada ${new Date(a.enviadoEn).toLocaleDateString('es-DO', { dateStyle: 'medium' })}` : null,
+                      a.envioId ? 'por correo' : null,
+                      `${(a.tamano / 1024 / 1024).toFixed(1)} MB`,
+                      a.nota,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0">
+                  <Button variant="ghost" size="sm" asChild>
+                    <a href={`/api/projects/${projectId}/archivos/${a.id}?descargar=1`} aria-label={`Descargar ${a.nombre}`}><Download className="w-4 h-4" /></a>
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => borrarArchivo(a)} aria-label={`Quitar ${a.nombre}`}>
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </FadeIn>
+
       {/* Historial de envíos por correo */}
       {(project?.envios ?? []).length > 0 && (
         <FadeIn>
@@ -1569,6 +1650,43 @@ export default function ProjectDetailClient({ projectId }: Props) {
           </Card>
         </FadeIn>
       )}
+
+      <Dialog open={subidaAbierta} onOpenChange={(open) => { if (!subiendo) setSubidaAbierta(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Subir propuesta</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-2 rounded-lg border p-3">
+              {subida.archivos.map((f, i) => (
+                <div key={i} className="flex items-center justify-between text-sm">
+                  <span className="truncate">{f.name} <span className="text-xs text-muted-foreground">({(f.size / 1024 / 1024).toFixed(1)} MB)</span></span>
+                  <Button variant="ghost" size="sm" onClick={() => setSubida((v) => ({ ...v, archivos: v.archivos.filter((_, j) => j !== i) }))}>Quitar</Button>
+                </div>
+              ))}
+              <label className="inline-flex items-center gap-1 text-sm text-primary cursor-pointer">
+                <Plus className="w-4 h-4" /> Elegir PDF
+                <input
+                  type="file" accept="application/pdf,image/png,image/jpeg" multiple className="hidden"
+                  onChange={(e) => { const fs = Array.from(e.target.files ?? []); setSubida((v) => ({ ...v, archivos: [...v.archivos, ...fs] })); e.target.value = ''; }}
+                />
+              </label>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">Fecha en que se envió al cliente</label>
+              <Input type="date" value={subida.enviadoEn} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubida((v) => ({ ...v, enviadoEn: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">Nota</label>
+              <Input placeholder="Ej. enviada por WhatsApp" value={subida.nota} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubida((v) => ({ ...v, nota: e.target.value }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubidaAbierta(false)} disabled={subiendo}>Cancelar</Button>
+            <Button onClick={subirPropuestas} disabled={subiendo}>{subiendo ? 'Subiendo...' : 'Guardar'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={envioAbierto} onOpenChange={(open) => { if (!enviando) setEnvioAbierto(open); }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
