@@ -1,12 +1,14 @@
 import { PrismaClient } from '@prisma/client';
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
+  prisma: ReturnType<typeof createPrismaClient> | undefined;
 };
 
 function createPrismaClient() {
   const client = new PrismaClient({
     log: ['error'],
+    // El hash del PIN de los técnicos nunca sale en las respuestas; quien lo necesita lo pide con select.
+    omit: { tecnico: { pinHash: true } },
   });
 
   // Use middleware to handle connection errors transparently

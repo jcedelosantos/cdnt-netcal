@@ -26,6 +26,8 @@ model User {
   empresaTipoCuenta   String?
   empresaNombreCuenta String?
   validezCotizacion   Int                @default(30)
+  // Avance de obra (checklist por proyecto + acceso de técnicos con teléfono y PIN). Apagado por defecto.
+  avanceObra          Boolean            @default(false)
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
   accounts            Account[]
@@ -126,6 +128,9 @@ model Project {
   jornadas           Jornada[]
   envios             EnvioCotizacion[]
   archivos           ProjectArchivo[]
+  obraZonas          ObraZona[]
+  obraTareas         ObraTarea[]
+  obraAvances        ObraAvance[]
 
   @@index([userId])
   @@index([inventoryClientId])
@@ -442,10 +447,18 @@ model Tecnico {
   tipoContratacion String    @default("fijo") // fijo, temporal, subcontratista, ayudante, supervisor
   datosBancarios   String? // JSON
   notas            String?
+  // Acceso a /tecnico (avance de obra): teléfono normalizado (10 dígitos) + PIN con bcrypt.
+  accesoApp         Boolean   @default(false)
+  telefonoAcceso    String?
+  pinHash           String?
+  pinIntentos       Int       @default(0)
+  pinBloqueadoHasta DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   rol          TecnicoRol?          @relation(fields: [rolId], references: [id])
+  obraTareas   ObraTarea[]
+  obraAvances  ObraAvance[]
   asignaciones ProyectoAsignacion[]
   jornadas     Jornada[]
   anticipos    Anticipo[]
@@ -453,6 +466,7 @@ model Tecnico {
 
   @@index([userId])
   @@index([estado])
+  @@index([telefonoAcceso])
 }
 
 model ProyectoAsignacion {
@@ -747,4 +761,66 @@ model EstimadorMaterial {
   incluir          Boolean         @default(true)
 
   @@unique([configId, materialNombre])
+}
+
+// ============================================
+// AVANCE DE OBRA (checklist por proyecto para los técnicos)
+// Nada de estos modelos lleva precios: es lo único que ven los técnicos.
+// ============================================
+
+model ObraZona {
+  id        String      @id @default(cuid())
+  projectId String
+  nombre    String
+  orden     Int         @default(0)
+  createdAt DateTime    @default(now())
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tareas    ObraTarea[]
+
+  @@index([projectId])
+}
+
+model ObraTarea {
+  id            String       @id @default(cuid())
+  projectId     String
+  zonaId        String?
+  tipo          String       @default("otro") // canalizacion, electricidad, remover, tendido, ponchado, patcheo, gabinete, equipos, certificacion, limpieza, otro
+  nombre        String
+  unidad        String?      // "puntos", "und"… (vacío = tarea de sí/no)
+  cantidadTotal Int          @default(1)
+  cantidadHecha Int          @default(0)
+  estado        String       @default("pendiente") // pendiente, en_progreso, completada, aprobada, devuelta
+  notaRevision  String?      // motivo cuando se devuelve
+  tecnicoId     String?      // técnico responsable (opcional)
+  orden         Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  project       Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  zona          ObraZona?    @relation(fields: [zonaId], references: [id], onDelete: SetNull)
+  tecnico       Tecnico?     @relation(fields: [tecnicoId], references: [id], onDelete: SetNull)
+  avances       ObraAvance[]
+
+  @@index([projectId])
+  @@index([zonaId])
+}
+
+// Cada registro de avance (de un técnico o de la oficina): la línea del tiempo por día.
+model ObraAvance {
+  id        String    @id @default(cuid())
+  projectId String
+  tareaId   String
+  tecnicoId String?
+  autor     String
+  cantidad  Int       @default(0) // unidades hechas en este registro
+  estado    String // estado de la tarea después del registro
+  nota      String?
+  foto      Bytes?
+  fotoTipo  String?
+  createdAt DateTime  @default(now())
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tarea     ObraTarea @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  tecnico   Tecnico?  @relation(fields: [tecnicoId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([tareaId])
 }

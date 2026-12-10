@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { exportarPDF, exportarExcel, exportarWord, pdfCotizacionBlob, type ExportData } from '@/lib/exporters';
 import { lineasCotizacion } from '@/lib/cotizacion-lineas';
+import AvanceObra from './avance-obra';
 
 const CATEGORIA_ICONS: Record<string, any> = {
   'Cableado Estructurado': Cable,
@@ -1572,6 +1573,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
           </Card>
         </FadeIn>
       )}
+
+      {/* Avance de obra (solo si está activado en Configuración) */}
+      <AvanceObra projectId={projectId} nombreProyecto={project?.nombre ?? ''} />
 
       {/* Propuestas vinculadas al proyecto */}
       <FadeIn>

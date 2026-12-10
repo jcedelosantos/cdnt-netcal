@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FadeIn } from '@/components/ui/animate';
-import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff } from 'lucide-react';
+import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff, HardHat } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import { useSession } from 'next-auth/react';
 
 interface EmpresaConfig {
@@ -22,6 +23,7 @@ interface EmpresaConfig {
   empresaTipoCuenta: string;
   empresaNombreCuenta: string;
   validezCotizacion: number;
+  avanceObra: boolean;
 }
 
 const VACIO: EmpresaConfig = {
@@ -29,6 +31,7 @@ const VACIO: EmpresaConfig = {
   empresaDireccion: '', empresaEmail: '', empresaLogo: '',
   empresaBanco: '', empresaCuenta: '', empresaTipoCuenta: '', empresaNombreCuenta: '',
   validezCotizacion: 30,
+  avanceObra: false,
 };
 
 export default function ConfigClient() {
@@ -65,6 +68,7 @@ export default function ConfigClient() {
           empresaTipoCuenta: data.config.empresaTipoCuenta ?? '',
           empresaNombreCuenta: data.config.empresaNombreCuenta ?? '',
           validezCotizacion: data.config.validezCotizacion ?? 30,
+          avanceObra: !!data.config.avanceObra,
         });
       }
     } catch {
@@ -253,6 +257,40 @@ export default function ConfigClient() {
                   La cotización mostrará "Válida hasta" sumando estos días a la fecha del proyecto.
                 </p>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+      </FadeIn>
+
+      <FadeIn>
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="font-display text-base flex items-center gap-2">
+              <HardHat className="w-4 h-4 text-primary" /> Avance de obra
+            </CardTitle>
+            <CardDescription>Checklist por proyecto y acceso de los técnicos desde el celular</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-start justify-between gap-4">
+              <div className="text-sm">
+                <p className="font-medium">Activar avance de obra</p>
+                <p className="text-muted-foreground">
+                  Muestra la sección "Avance de obra" en cada proyecto. Los técnicos con acceso entran en{' '}
+                  <span className="font-mono">/tecnico</span> con su celular y PIN, y solo ven sus proyectos y tareas (nunca precios).
+                </p>
+              </div>
+              <Switch
+                checked={config.avanceObra}
+                onCheckedChange={async (v) => {
+                  setConfig((prev) => ({ ...prev, avanceObra: v }));
+                  const res = await fetch('/api/configuracion', {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avanceObra: v }),
+                  });
+                  if (!res.ok) { toast.error('No se pudo guardar'); setConfig((prev) => ({ ...prev, avanceObra: !v })); return; }
+                  toast.success(v ? 'Avance de obra activado' : 'Avance de obra apagado');
+                }}
+                aria-label="Activar avance de obra"
+              />
             </div>
           </CardContent>
         </Card>
