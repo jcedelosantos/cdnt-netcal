@@ -26,6 +26,7 @@ import {
 import { exportarPDF, exportarExcel, exportarWord, pdfCotizacionBlob, type ExportData } from '@/lib/exporters';
 import { lineasCotizacion } from '@/lib/cotizacion-lineas';
 import AvanceObra from './avance-obra';
+import RevisionFaltantes from './revision-faltantes';
 
 const CATEGORIA_ICONS: Record<string, any> = {
   'Cableado Estructurado': Cable,
@@ -1000,6 +1001,29 @@ export default function ProjectDetailClient({ projectId }: Props) {
         </FadeIn>
       )}
 
+      {/* Avisos de ítems que faltan (Configuración > Revisión de faltantes) */}
+      {empresa?.revisionFaltantes && project && (
+        <RevisionFaltantes
+          projectId={projectId}
+          puntos={project?.puntos ?? []}
+          materiales={project?.materiales ?? []}
+          descartados={project?.faltantesDescartados ?? []}
+          onCambio={fetchProject}
+          onAgregar={(f) => {
+            const cats = Object.keys(categorias);
+            const categoria = cats.includes(f.categoria) ? f.categoria : (cats[0] ?? 'Adicionales');
+            setNewMaterial({ categoria, nombre: f.nombre, descripcion: '', cantidad: f.cantidad, unidad: f.unidad, precioUnit: 0 });
+            setPrecioSugerido(null);
+            fetch(`/api/precios-referencia/sugerido?nombre=${encodeURIComponent(f.buscar)}`)
+              .then((r) => r.json())
+              .then((d) => { if (d.sugerido) setPrecioSugerido({ precio: d.sugerido.precio, suplidor: d.sugerido.suplidor, fecha: d.sugerido.fecha }); })
+              .catch(() => {});
+            setShowAddMaterial(true);
+            setTimeout(() => document.getElementById('form-material')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+          }}
+        />
+      )}
+
       {/* Toggle cotización */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-display font-bold">Listado de Materiales</h2>
@@ -1041,7 +1065,7 @@ export default function ProjectDetailClient({ projectId }: Props) {
       {/* Formulario agregar material */}
       {showAddMaterial && (
         <FadeIn>
-          <Card className="mb-4 border-dashed border-primary/40 bg-primary/5">
+          <Card id="form-material" className="mb-4 border-dashed border-primary/40 bg-primary/5">
             <CardHeader className="py-3">
               <CardTitle className="text-sm font-display flex items-center gap-2">
                 <Plus className="w-4 h-4 text-primary" /> Nuevo material adicional
