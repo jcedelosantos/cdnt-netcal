@@ -72,6 +72,13 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
     if (res.ok) setDatos(await res.json());
   }, [base]);
   useEffect(() => { cargar(); }, [cargar]);
+  // Desde el panel /avance se llega con #avance-obra: bajar a la sección cuando ya cargó.
+  const activo = !!datos?.activo;
+  useEffect(() => {
+    if (activo && window.location.hash === '#avance-obra') {
+      setTimeout(() => document.getElementById('avance-obra')?.scrollIntoView({ behavior: 'smooth' }), 300);
+    }
+  }, [activo]);
 
   const llamar = async (url: string, method: string, body?: any, ok?: string) => {
     setOcupado(true);
@@ -174,7 +181,7 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
 
   return (
     <FadeIn>
-      <Card className="mb-6">
+      <Card className="mb-6 scroll-mt-20" id="avance-obra">
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="font-display flex items-center gap-2">
