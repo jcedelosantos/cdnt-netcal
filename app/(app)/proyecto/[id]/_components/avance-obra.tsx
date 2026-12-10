@@ -183,11 +183,11 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
     <FadeIn>
       <Card className="mb-6 scroll-mt-20" id="avance-obra">
         <CardHeader className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="font-display flex items-center gap-2">
               <HardHat className="w-5 h-5 text-primary" /> Avance de obra
             </CardTitle>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-flow-col auto-cols-fr gap-2 sm:flex">
               <Button variant="outline" size="sm" onClick={() => setZonaDialog({ nombre: '', copiarDe: datos.tareas.length ? 'general' : 'no' })}>
                 <Layers className="w-4 h-4 mr-1" /> Zona
               </Button>
@@ -221,18 +221,18 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
         <CardContent className="space-y-6">
           {/* Técnicos del proyecto */}
           <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="text-sm font-semibold">Técnicos en este proyecto</h3>
-              <Button variant="ghost" size="sm" onClick={() => copiar(urlTecnico, 'Enlace copiado')}>
+              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => copiar(urlTecnico, 'Enlace copiado')}>
                 <Link2 className="w-4 h-4 mr-1" /> Copiar enlace de técnicos
               </Button>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {datos.asignados.length === 0 && <p className="text-sm text-muted-foreground">Nadie asignado todavía.</p>}
               {datos.asignados.map((a) => (
-                <div key={a.id} className="flex items-center gap-1 rounded-full border bg-background pl-3 pr-1 py-1 text-sm">
-                  <span>{a.nombre}</span>
-                  <span className={`ml-1 rounded-full px-2 py-0.5 text-xs ${a.accesoApp ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                <div key={a.id} className="flex w-full items-center gap-1 rounded-xl border bg-background py-1 pl-3 pr-1 text-sm sm:w-auto sm:rounded-full">
+                  <span className="min-w-0 flex-1 truncate sm:flex-none">{a.nombre}</span>
+                  <span className={`ml-1 shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${a.accesoApp ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                     {a.accesoApp ? 'con acceso' : 'sin acceso'}
                   </span>
                   <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Acceso de ${a.nombre}`}
@@ -247,7 +247,7 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
               ))}
             </div>
             {libres.length > 0 ? (
-              <div className="flex gap-2 max-w-md">
+              <div className="flex gap-2 sm:max-w-md">
                 <select className={selectCls} value={tecnicoNuevo} onChange={(e) => setTecnicoNuevo(e.target.value)} aria-label="Técnico a asignar">
                   <option value="">Asignar técnico…</option>
                   {libres.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
