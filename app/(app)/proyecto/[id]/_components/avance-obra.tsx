@@ -179,6 +179,15 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
               <Button variant="outline" size="sm" onClick={() => setTareaEdit({ nueva: true, tipo: 'otro', nombre: '', cantidadTotal: 1, zonaId: null })}>
                 <Plus className="w-4 h-4 mr-1" /> Tarea
               </Button>
+              {datos.tareas.length > 0 && datos.avances.length === 0 && (
+                <Button variant="outline" size="sm" disabled={ocupado} onClick={() => {
+                  if (confirm('¿Borrar las tareas actuales y generar el checklist de nuevo desde la cotización?')) {
+                    llamar(base, 'POST', { accion: 'generar', reemplazar: true }, 'Checklist regenerado');
+                  }
+                }}>
+                  <Sparkles className="w-4 h-4 mr-1" /> Regenerar
+                </Button>
+              )}
             </div>
           </div>
           {datos.tareas.length > 0 && (
