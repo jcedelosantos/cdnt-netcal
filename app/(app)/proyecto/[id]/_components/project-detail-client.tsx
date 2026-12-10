@@ -1155,8 +1155,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
                         return (
                           <TableRow key={mi} className={isCustom ? 'bg-primary/5' : ''}>
                             <TableCell className="pl-6 font-medium">
-                              <span className="flex items-center gap-2">
-                                <span>
+                              <span className="flex items-center justify-between gap-3">
+                                <span className="min-w-0 flex-1">
                                   {m?.nombre ?? ''}
                                   {m?.descripcion && (
                                     <span className="block text-[11px] font-normal text-muted-foreground whitespace-pre-line">{m.descripcion}</span>
@@ -1166,7 +1166,7 @@ export default function ProjectDetailClient({ projectId }: Props) {
                                   )}
                                 </span>
                                 {isCustom && (
-                                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary">Adicional</span>
+                                  <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary">Adicional</span>
                                 )}
                               </span>
                             </TableCell>
