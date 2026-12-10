@@ -15,6 +15,7 @@ import {
   HardHat, Plus, MoreVertical, CheckCircle2, Undo2, RotateCcw, Trash2, Edit, Sparkles, KeyRound,
   UserPlus, X, MessageCircle, Layers, Copy, Link2,
 } from 'lucide-react';
+import PreparacionObra from './preparacion-obra';
 import { ESTADO_LABEL, TIPOS_TAREA, diaRD, fraccionTarea, porcentajeAvance, tipoSiAporta } from '@/lib/avance-obra';
 
 interface Tarea {
@@ -181,6 +182,7 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
 
   return (
     <FadeIn>
+      <PreparacionObra projectId={projectId} nombreProyecto={nombreProyecto} />
       <Card className="mb-6 scroll-mt-20" id="avance-obra">
         <CardHeader className="space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

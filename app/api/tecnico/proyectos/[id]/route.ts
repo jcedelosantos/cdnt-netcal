@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { diaRD, porcentajeAvance } from '@/lib/avance-obra';
 import { proyectosDelTecnico, tecnicoActual } from '@/lib/tecnico-auth';
+import { CATEGORIAS_PREP } from '@/lib/preparacion-obra';
 
 /** Checklist del proyecto para el técnico. Solo campos de obra: nunca precios ni cotización. */
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
@@ -24,6 +25,12 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
         },
         orderBy: [{ orden: 'asc' }, { createdAt: 'asc' }],
       },
+      // Preparación antes de salir: sin los materiales de la cotización.
+      obraPreparacion: {
+        where: { categoria: { in: CATEGORIAS_PREP.filter((c) => c.tecnico).map((c) => c.id) } },
+        select: { id: true, categoria: true, nombre: true, cantidad: true, unidad: true, nota: true, listo: true, listoPor: true },
+        orderBy: [{ orden: 'asc' }, { createdAt: 'asc' }],
+      },
     },
   });
   if (!p) return NextResponse.json({ error: 'Proyecto no encontrado' }, { status: 404 });
@@ -40,6 +47,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     tecnico: { id: t.id, nombre: t.nombre },
     proyecto: { id: p.id, nombre: p.nombre, cliente: p.cliente, ubicacion: p.ubicacion, porcentaje: porcentajeAvance(p.obraTareas) },
     zonas: p.obraZonas,
+    preparacion: p.obraPreparacion,
     tareas: p.obraTareas.map(({ tecnico, ...x }) => ({ ...x, responsable: tecnico?.nombre ?? null, mia: x.tecnicoId === t.id })),
     hoy: recientes
       .filter((a) => diaRD(a.createdAt) === hoy)

@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle, Briefcase, ChevronDown } from 'lucide-react';
+import { CATEGORIAS_PREP } from '@/lib/preparacion-obra';
 import { ESTADO_LABEL, fraccionTarea, tipoSiAporta } from '@/lib/avance-obra';
 
 interface Tarea {
@@ -17,10 +18,12 @@ interface Tarea {
   cantidadTotal: number; cantidadHecha: number; estado: string; notaRevision: string | null;
   responsable: string | null; mia: boolean;
 }
+interface ItemPrep { id: string; categoria: string; nombre: string; cantidad: number; unidad: string | null; nota: string | null; listo: boolean; listoPor: string | null }
 interface Datos {
   tecnico: { id: string; nombre: string };
   proyecto: { id: string; nombre: string; cliente: string | null; ubicacion: string | null; porcentaje: number };
   zonas: { id: string; nombre: string }[];
+  preparacion: ItemPrep[];
   tareas: Tarea[];
   hoy: { id: string; tareaId: string; cantidad: number; estado: string; nota: string | null; conFoto: boolean; createdAt: string }[];
 }
@@ -60,6 +63,7 @@ export default function TecnicoProyecto({ params }: { params: { id: string } }) 
   const [nota, setNota] = useState('');
   const [foto, setFoto] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [prepAbierta, setPrepAbierta] = useState<boolean | null>(null);
 
   const cargar = useCallback(async () => {
     const res = await fetch(`/api/tecnico/proyectos/${params.id}`, { cache: 'no-store' });
@@ -81,6 +85,16 @@ export default function TecnicoProyecto({ params }: { params: { id: string } }) 
     }
     return g;
   }, [datos, soloMias, ocultarHechas]);
+
+  const marcarPrep = async (i: ItemPrep) => {
+    setDatos((d) => d && { ...d, preparacion: d.preparacion.map((x) => (x.id === i.id ? { ...x, listo: !i.listo } : x)) });
+    const res = await fetch(`/api/tecnico/preparacion/${i.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listo: !i.listo }),
+    });
+    if (res.status === 401) { router.replace('/tecnico'); return; }
+    if (!res.ok) toast.error('No se pudo guardar');
+    await cargar();
+  };
 
   const abrir = (t: Tarea) => {
     if (t.estado === 'aprobada') { toast.info('Esta tarea ya fue aprobada por la oficina.'); return; }
@@ -128,6 +142,53 @@ export default function TecnicoProyecto({ params }: { params: { id: string } }) 
           <span className="font-semibold tabular-nums">{p.porcentaje}%</span>
         </div>
       </header>
+
+      {datos.preparacion.length > 0 && (() => {
+        const prep = datos.preparacion;
+        const listos = prep.filter((i) => i.listo).length;
+        const completa = listos === prep.length;
+        // Abierta mientras falte algo por cargar; se puede abrir/cerrar a mano.
+        const abiertaPrep = prepAbierta ?? !completa;
+        return (
+          <section className={`mb-4 rounded-xl border bg-background shadow-sm ${completa ? 'border-emerald-300' : ''}`}>
+            <button type="button" className="flex w-full items-center gap-3 p-4 text-left" onClick={() => setPrepAbierta(!abiertaPrep)}>
+              <Briefcase className={`h-5 w-5 shrink-0 ${completa ? 'text-emerald-600' : 'text-primary'}`} />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Antes de salir</p>
+                <p className="text-xs text-muted-foreground">{completa ? 'Todo cargado' : `${listos} de ${prep.length} cargados: revisa que todo vaya en el vehículo`}</p>
+              </div>
+              <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${abiertaPrep ? 'rotate-180' : ''}`} />
+            </button>
+            {abiertaPrep && (
+              <div className="space-y-3 border-t px-4 pb-4 pt-3">
+                {CATEGORIAS_PREP.map((c) => {
+                  const de = prep.filter((i) => i.categoria === c.id);
+                  if (!de.length) return null;
+                  return (
+                    <div key={c.id}>
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{c.label}</h3>
+                      <ul className="space-y-1">
+                        {de.map((i) => (
+                          <li key={i.id}>
+                            <label className="flex items-center gap-3 rounded-lg px-1 py-2 active:bg-muted">
+                              <input type="checkbox" className="h-6 w-6 shrink-0 accent-emerald-600" checked={i.listo} onChange={() => marcarPrep(i)} />
+                              <span className="min-w-0 flex-1">
+                                <span className={`block text-sm ${i.listo ? 'text-muted-foreground line-through' : ''}`}>{i.nombre}</span>
+                                {i.nota && <span className="block text-xs text-muted-foreground">{i.nota}</span>}
+                              </span>
+                              {i.cantidad > 1 && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.cantidad} {i.unidad ?? ''}</span>}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       <div className="mb-4 flex gap-2 text-sm">
         <Button variant={soloMias ? 'default' : 'outline'} size="sm" onClick={() => setSoloMias(!soloMias)}>Solo las mías</Button>
