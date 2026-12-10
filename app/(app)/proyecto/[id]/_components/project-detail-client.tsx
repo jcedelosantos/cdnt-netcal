@@ -18,7 +18,7 @@ import {
   Download, Copy, Trash2, Edit, Camera, DollarSign,
   ToggleLeft, ToggleRight, FileText, FileSpreadsheet, FileDown, FileType2, Save, Clock, Mail,
   Plus, PackagePlus, Receipt, Hash, Wallet, CreditCard,
-  ChevronDown, ChevronRight,
+  ChevronDown, ChevronRight, Eye, ExternalLink,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -107,6 +107,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
   const [facturando, setFacturando] = useState(false);
   // Vista previa de la factura (PDF de INTEG sin NCF): la emisión solo se confirma desde ahí.
   const [vistaPrevia, setVistaPrevia] = useState<{ url: string; totalCents: number; especial: boolean } | null>(null);
+  // Ver la cotización o una propuesta guardada en pantalla, sin descargarla.
+  const [verDoc, setVerDoc] = useState<{ url: string; titulo: string; nombre: string; descargar: string; local: boolean } | null>(null);
+  const [armandoVista, setArmandoVista] = useState(false);
   // Proyecto exonerado de ITBIS: INTEG lo factura como E44 (régimen especial). Solo con ITBIS 0%.
   const [exonerado, setExonerado] = useState(false);
   const [editandoNcf, setEditandoNcf] = useState(false);
@@ -654,6 +657,30 @@ export default function ProjectDetailClient({ projectId }: Props) {
     }
   };
 
+  const verCotizacion = async () => {
+    setArmandoVista(true);
+    try {
+      const { blob, nombre } = await pdfCotizacionBlob(buildExportData());
+      const url = URL.createObjectURL(blob);
+      setVerDoc({ url, titulo: `Cotización ${project?.numeroCotizacion ?? ''}`.trim(), nombre, descargar: url, local: true });
+    } catch (err) {
+      console.error('Vista previa error:', err);
+      toast.error('No se pudo armar la vista previa');
+    } finally {
+      setArmandoVista(false);
+    }
+  };
+
+  const verArchivo = (a: any) => {
+    const url = `/api/projects/${projectId}/archivos/${a.id}`;
+    setVerDoc({ url, titulo: a.nombre, nombre: a.nombre, descargar: `${url}?descargar=1`, local: false });
+  };
+
+  const cerrarVerDoc = () => {
+    if (verDoc?.local) URL.revokeObjectURL(verDoc.url);
+    setVerDoc(null);
+  };
+
   const handleExport = async (formato: 'pdf' | 'excel' | 'word') => {
     try {
       const data = buildExportData();
@@ -868,6 +895,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
               className={project?.numeroFactura ? 'text-indigo-700 border-indigo-300 hover:bg-indigo-50' : 'bg-indigo-600 hover:bg-indigo-700'}
             >
               <Receipt className="w-4 h-4 mr-1" /> {facturando ? '...' : project?.numeroFactura ? (project?.integFacturaId ? 'Ver factura' : 'Facturado') : 'Facturar'}
+            </Button>
+            <Button variant="outline" size="sm" onClick={verCotizacion} disabled={armandoVista}>
+              <Eye className="w-4 h-4 mr-1" /> {armandoVista ? '...' : 'Vista previa'}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1596,9 +1626,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
             {(project?.archivos ?? []).map((a: any) => (
               <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                 <div className="min-w-0">
-                  <a href={`/api/projects/${projectId}/archivos/${a.id}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline break-all">
+                  <button type="button" onClick={() => verArchivo(a)} className="font-medium text-primary hover:underline break-all text-left">
                     {a.nombre}
-                  </a>
+                  </button>
                   <p className="text-xs text-muted-foreground">
                     {[
                       a.enviadoEn ? `Enviada ${new Date(a.enviadoEn).toLocaleDateString('es-DO', { dateStyle: 'medium' })}` : null,
@@ -1609,6 +1639,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
                   </p>
                 </div>
                 <div className="flex shrink-0">
+                  <Button variant="ghost" size="sm" onClick={() => verArchivo(a)} aria-label={`Ver ${a.nombre}`}>
+                    <Eye className="w-4 h-4" />
+                  </Button>
                   <Button variant="ghost" size="sm" asChild>
                     <a href={`/api/projects/${projectId}/archivos/${a.id}?descargar=1`} aria-label={`Descargar ${a.nombre}`}><Download className="w-4 h-4" /></a>
                   </Button>
@@ -1746,6 +1779,25 @@ export default function ProjectDetailClient({ projectId }: Props) {
             <Button onClick={enviarPorCorreo} disabled={enviando}>
               <Mail className="w-4 h-4 mr-1" /> {enviando ? 'Enviando...' : 'Enviar'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!verDoc} onOpenChange={(open) => { if (!open) cerrarVerDoc(); }}>
+        <DialogContent className="max-w-4xl w-[95vw] h-[90vh] flex flex-col p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="break-all pr-6">{verDoc?.titulo}</DialogTitle>
+            <DialogDescription>Vista previa, no se descarga nada.</DialogDescription>
+          </DialogHeader>
+          {verDoc && <iframe src={verDoc.url} title={verDoc.titulo} className="flex-1 w-full rounded border bg-white" />}
+          <DialogFooter className="flex-row flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <a href={verDoc?.url} target="_blank" rel="noreferrer"><ExternalLink className="w-4 h-4 mr-1" /> Abrir en otra pestaña</a>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <a href={verDoc?.descargar} download={verDoc?.nombre}><Download className="w-4 h-4 mr-1" /> Descargar</a>
+            </Button>
+            <Button size="sm" onClick={cerrarVerDoc}>Cerrar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
