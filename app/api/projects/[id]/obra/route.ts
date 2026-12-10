@@ -58,10 +58,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       where: { id: params.id },
       select: {
         puntos: { select: { tipo: true, cantidad: true } },
-        materiales: { select: { categoria: true, nombre: true, descripcion: true, cantidad: true } },
+        materiales: { select: { categoria: true, nombre: true, descripcion: true, cantidad: true, unidad: true } },
       },
     });
     const zonaId = await zonaValida(params.id, body?.zonaId);
+    // Regenerar: reemplaza el checklist solo si nadie ha registrado avance todavía.
+    if (body?.reemplazar) {
+      const avances = await prisma.obraAvance.count({ where: { projectId: params.id } });
+      if (avances > 0) return NextResponse.json({ error: 'Ya hay avance registrado; edita las tareas a mano.' }, { status: 409 });
+      await prisma.obraTarea.deleteMany({ where: { projectId: params.id } });
+    }
     const propuestas = proponerTareas({ puntos: p?.puntos ?? [], materiales: p?.materiales ?? [] });
     const base = await prisma.obraTarea.count({ where: { projectId: params.id } });
     await prisma.obraTarea.createMany({

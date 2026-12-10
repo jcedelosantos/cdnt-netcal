@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FadeIn } from '@/components/ui/animate';
 import {
   HardHat, Plus, MoreVertical, CheckCircle2, Undo2, RotateCcw, Trash2, Edit, Sparkles, KeyRound,
-  UserPlus, X, MessageCircle, Layers,
+  UserPlus, X, MessageCircle, Layers, Copy, Link2,
 } from 'lucide-react';
 import { ESTADO_LABEL, TIPOS_TAREA, diaRD, fraccionTarea, porcentajeAvance, tipoSiAporta } from '@/lib/avance-obra';
 
@@ -157,11 +157,19 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
     }
   };
 
-  const mensajeWhatsApp = (a: { t: Asignado; telefono: string; pin: string }) => {
-    const tel = a.telefono.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-    const texto = `Hola ${a.t.nombre.split(' ')[0]}, ya puedes marcar el avance de "${nombreProyecto}" desde tu celular.\n` +
-      `Entra a ${urlTecnico} con tu número ${tel}` + (a.pin ? ` y el PIN ${a.pin}` : ' y tu PIN') + '.';
-    return `https://wa.me/1${tel}?text=${encodeURIComponent(texto)}`;
+  const telLimpio = (t: string) => t.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  const textoAcceso = (a: { t: Asignado; telefono: string; pin: string }) =>
+    `Hola ${a.t.nombre.split(' ')[0]}, ya puedes marcar el avance de "${nombreProyecto}" desde tu celular.\n` +
+    `Entra a ${urlTecnico} con tu número ${telLimpio(a.telefono)}` + (a.pin ? ` y el PIN ${a.pin}` : ' y tu PIN') + '.';
+  const mensajeWhatsApp = (a: { t: Asignado; telefono: string; pin: string }) =>
+    `https://wa.me/1${telLimpio(a.telefono)}?text=${encodeURIComponent(textoAcceso(a))}`;
+  const copiar = async (texto: string, ok: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      toast.success(ok);
+    } catch {
+      toast.error('No se pudo copiar; selecciónalo a mano.');
+    }
   };
 
   return (
@@ -179,6 +187,15 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
               <Button variant="outline" size="sm" onClick={() => setTareaEdit({ nueva: true, tipo: 'otro', nombre: '', cantidadTotal: 1, zonaId: null })}>
                 <Plus className="w-4 h-4 mr-1" /> Tarea
               </Button>
+              {datos.tareas.length > 0 && datos.avances.length === 0 && (
+                <Button variant="outline" size="sm" disabled={ocupado} onClick={() => {
+                  if (confirm('¿Borrar las tareas actuales y generar el checklist de nuevo desde la cotización?')) {
+                    llamar(base, 'POST', { accion: 'generar', reemplazar: true }, 'Checklist regenerado');
+                  }
+                }}>
+                  <Sparkles className="w-4 h-4 mr-1" /> Regenerar
+                </Button>
+              )}
             </div>
           </div>
           {datos.tareas.length > 0 && (
@@ -197,7 +214,12 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
         <CardContent className="space-y-6">
           {/* Técnicos del proyecto */}
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">Técnicos en este proyecto</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Técnicos en este proyecto</h3>
+              <Button variant="ghost" size="sm" onClick={() => copiar(urlTecnico, 'Enlace copiado')}>
+                <Link2 className="w-4 h-4 mr-1" /> Copiar enlace de técnicos
+              </Button>
+            </div>
             <div className="flex flex-wrap gap-2">
               {datos.asignados.length === 0 && <p className="text-sm text-muted-foreground">Nadie asignado todavía.</p>}
               {datos.asignados.map((a) => (
@@ -506,6 +528,14 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
               <Button asChild className="w-full">
                 <a href={mensajeWhatsApp(acceso)} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4 mr-2" /> Enviar por WhatsApp</a>
               </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => copiar(textoAcceso(acceso), 'Mensaje copiado')}>
+                  <Copy className="w-4 h-4 mr-2" /> Copiar mensaje
+                </Button>
+                <Button variant="outline" onClick={() => copiar(urlTecnico, 'Enlace copiado')}>
+                  <Link2 className="w-4 h-4 mr-2" /> Copiar enlace
+                </Button>
+              </div>
             </div>
           )}
           <DialogFooter className="gap-2">

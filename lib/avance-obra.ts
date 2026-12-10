@@ -45,9 +45,9 @@ export interface TareaPropuesta {
 }
 
 interface PuntoIn { tipo: string; cantidad: number }
-interface MaterialIn { categoria?: string | null; nombre: string; descripcion?: string | null; cantidad: number }
+interface MaterialIn { categoria?: string | null; nombre: string; descripcion?: string | null; cantidad: number; unidad?: string | null }
 
-const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const NOMBRE_PUNTO: Record<string, string> = {
   datos: 'datos',
@@ -58,35 +58,102 @@ const NOMBRE_PUNTO: Record<string, string> = {
   telefono_ip: 'teléfonos IP',
 };
 
+// Líneas de mano de obra de la cotización (ej. "TENDIDO Y PONCHADO DE CABLE", 54 punto).
+const RE_SERVICIO = /^(instalacion|montaje|tendido|ponchado|prueba|certificacion|etiquetado|reubicacion|configuracion|programacion|reporte|remocion|remover|retiro|desmonte|desinstalacion|mano de obra|servicio|canalizacion|fusion|levantamiento|puesta en marcha|limpieza)/;
+const UNIDADES_GLOBALES = /^(global|gl|servicio|serv|lote|proyecto)$/;
+
+/** Tipo de tarea según el nombre (ya sin acentos y en minúsculas). */
+function tipoPorNombre(n: string): string {
+  if (/remo|retir|desmont|desinstal/.test(n)) return 'remover';
+  if (/canaliz|canaleta|tuberia|bandeja/.test(n)) return 'canalizacion';
+  if (/electric|tomacorriente|breaker|circuito/.test(n)) return 'electricidad';
+  if (/prueba|certific|reporte/.test(n)) return 'certificacion';
+  if (/etiquet/.test(n)) return 'certificacion';
+  if (/patcheo|patch/.test(n)) return 'patcheo';
+  if (/ponch/.test(n)) return 'ponchado';
+  if (/tendido|cableado/.test(n)) return 'tendido';
+  if (/gabinete|rack/.test(n)) return 'gabinete';
+  if (/switch|camara|access|router|firewall|nvr|ups|equipo|configur|programa/.test(n)) return 'equipos';
+  if (/limpieza|entrega/.test(n)) return 'limpieza';
+  return 'otro';
+}
+
+const oracion = (s: string) => {
+  const t = s.trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
 /**
- * Propone el checklist según el alcance de la cotización: los puntos (modo calculado) o las
- * líneas (líneas libres). Es una propuesta: en el proyecto se edita, se reparte por zonas, etc.
+ * Propone el checklist según el alcance de la cotización. Si la cotización trae líneas de mano de
+ * obra (tendido, montaje, prueba…), esas líneas son el checklist. Si no, se deduce de los puntos
+ * (modo calculado) o de los materiales. Solo se lee el NOMBRE de cada línea, no la descripción.
+ * Es una propuesta: en el proyecto se edita, se reparte por zonas, etc.
  */
 export function proponerTareas(input: { puntos?: PuntoIn[]; materiales?: MaterialIn[] }): TareaPropuesta[] {
   const puntos = (input.puntos ?? []).filter((p) => (p?.cantidad ?? 0) > 0);
   const materiales = (input.materiales ?? []).filter((m) => m?.nombre);
-  const texto = (m: MaterialIn) => sinAcentos(`${m.categoria ?? ''} ${m.nombre} ${m.descripcion ?? ''}`);
+  const nombre = (m: MaterialIn) => sinAcentos(m.nombre);
+  const cant = (m: MaterialIn) => Math.max(0, Math.round(m.cantidad ?? 0));
   const suma = (re: RegExp, excluir?: RegExp) =>
     materiales
-      .filter((m) => re.test(texto(m)) && !(excluir && excluir.test(texto(m))))
-      .reduce((s, m) => s + Math.max(0, Math.round(m.cantidad ?? 0)), 0);
-  const hay = (re: RegExp) => materiales.some((m) => re.test(texto(m)));
+      .filter((m) => re.test(nombre(m)) && !RE_SERVICIO.test(nombre(m)) && !(excluir && excluir.test(nombre(m))))
+      .reduce((s, m) => s + cant(m), 0);
+  const hay = (re: RegExp) => materiales.some((m) => re.test(nombre(m)) || re.test(sinAcentos(m.categoria ?? '')));
 
-  // Puntos de red: los del modo calculado, o los jacks de las líneas libres.
+  const tareas: TareaPropuesta[] = [];
+  const add = (tipo: string, nombreTarea: string, cantidadTotal = 1, unidad: string | null = null) =>
+    tareas.push({ tipo, nombre: nombreTarea, unidad: cantidadTotal > 1 && unidad ? unidad : null, cantidadTotal: Math.max(1, cantidadTotal) });
+
+  const switches = suma(/\bswitch/);
+  const aps = suma(/access ?point|\bap\d*\b|punto de acceso/);
+  const camaras = suma(/\bcamaras?\b/);
+  const nvr = suma(/\bnvr\b|\bdvr\b/);
+  const ups = suma(/\bups\b/);
+  const equipos = () => {
+    if (switches > 0) add('equipos', 'Montaje y configuración de switches', switches, 'und');
+    if (aps > 0) add('equipos', 'Instalación de access points', aps, 'und');
+    if (camaras > 0) add('equipos', 'Instalación de cámaras', camaras, 'und');
+    if (nvr > 0) add('equipos', 'Montaje y configuración de NVR', nvr, 'und');
+    if (ups > 0) add('equipos', 'Instalación de UPS', ups, 'und');
+  };
+
+  // 1) Cotización con líneas de mano de obra: esas líneas son el checklist.
+  const servicios = materiales.filter((m) => RE_SERVICIO.test(nombre(m)));
+  if (servicios.length) {
+    for (const m of servicios) {
+      const n = nombre(m);
+      const unidad = sinAcentos(m.unidad ?? '').trim();
+      const qty = UNIDADES_GLOBALES.test(unidad) ? 1 : cant(m) || 1;
+      const u = qty > 1 ? (unidad === 'punto' ? 'puntos' : unidad || 'und') : null;
+      // "Tendido y ponchado" se separa en dos casillas.
+      if (/tendido/.test(n) && /ponch/.test(n)) {
+        add('tendido', 'Tendido de cable', qty, u);
+        add('ponchado', 'Ponchado (tomas y patch panel)', qty, u);
+        continue;
+      }
+      add(tipoPorNombre(n), oracion(m.nombre), qty, u);
+    }
+    const yaEquipos = servicios.some((m) => /switch|camara|access|equipo|nvr/.test(nombre(m)));
+    if (!yaEquipos) equipos();
+    if (!servicios.some((m) => /patch/.test(nombre(m))) && hay(/patch ?cord/)) {
+      const pts = tareas.find((t) => t.tipo === 'ponchado')?.cantidadTotal ?? 1;
+      add('patcheo', 'Patcheo en el gabinete', pts, 'puntos');
+    }
+    if (!tareas.some((t) => t.tipo === 'limpieza')) add('limpieza', 'Limpieza del área y entrega');
+    return tareas;
+  }
+
+  // 2) Sin mano de obra en la cotización: se deduce de puntos y materiales.
   let totalPuntos = puntos.reduce((s, p) => s + (p.tipo === 'datos_voz' ? 2 : 1) * p.cantidad, 0);
-  if (totalPuntos === 0) totalPuntos = suma(/\bjacks?\b|keystone/);
+  if (totalPuntos === 0) totalPuntos = suma(/\bjacks?\b/);
   const detallePuntos = puntos.length
     ? ` (${puntos.map((p) => `${p.cantidad} ${NOMBRE_PUNTO[p.tipo] ?? p.tipo}`).join(', ')})`
     : '';
 
-  const tareas: TareaPropuesta[] = [];
-  const add = (tipo: string, nombre: string, cantidadTotal = 1, unidad: string | null = null) =>
-    tareas.push({ tipo, nombre, unidad: cantidadTotal > 1 || unidad ? unidad : null, cantidadTotal: Math.max(1, cantidadTotal) });
-
   if (hay(/remov|retir|desmont|desinstal/)) add('remover', 'Remover cableado existente');
   if (hay(/canaliz|\bemt\b|tubo|tuberia|canaleta|bandeja|conduit|condulet|caja de registro|caja 4x4|caja 2x4/))
     add('canalizacion', 'Canalización (tubería / canaleta)');
-  if (hay(/electric|tomacorriente|breaker|circuito|regleta|\bpdu\b|polo a tierra|aterriz/))
+  if (hay(/electric|tomacorriente|breaker|circuito|polo a tierra|aterriz/))
     add('electricidad', 'Trabajos eléctricos');
 
   const conCable = totalPuntos > 0 || hay(/\butp\b|cable cat|cat ?6|cat ?5/);
@@ -101,21 +168,11 @@ export function proponerTareas(input: { puntos?: PuntoIn[]; materiales?: Materia
     }
   }
 
-  const gabinetes = suma(/gabinete|\brack\b/, /organizador|bandeja|tornill|pdu|regleta/);
-  if (gabinetes > 0 || (puntos.length > 0 && !materiales.length)) add('gabinete', 'Montaje de gabinete', gabinetes, gabinetes > 1 ? 'und' : null);
+  const gabinetes = suma(/gabinete|\brack\b/, /organizador|bandeja|tornill|pdu|regleta|estante|charola/);
+  if (gabinetes > 0 || (puntos.length > 0 && !materiales.length)) add('gabinete', 'Montaje de gabinete', gabinetes, 'und');
   const paneles = suma(/patch ?panel|organizador/, /patch ?cord/);
   if (paneles > 0) add('gabinete', 'Montaje de patch panels y organizadores', paneles, 'und');
-
-  const camaras = suma(/camara/, /\bnvr\b|\bdvr\b|disco|fuente|soporte|caja/);
-  const aps = suma(/access ?point|\bap\b|punto de acceso/);
-  const switches = suma(/\bswitch/);
-  const nvr = suma(/\bnvr\b|\bdvr\b/);
-  const ups = suma(/\bups\b/);
-  if (switches > 0) add('equipos', 'Montaje y configuración de switches', switches, 'und');
-  if (aps > 0) add('equipos', 'Instalación de access points', aps, 'und');
-  if (camaras > 0) add('equipos', 'Instalación de cámaras', camaras, 'und');
-  if (nvr > 0) add('equipos', 'Montaje y configuración de NVR', nvr, 'und');
-  if (ups > 0) add('equipos', 'Instalación de UPS', ups, 'und');
+  equipos();
 
   if (totalPuntos > 0) {
     add('certificacion', 'Certificación y prueba de puntos', totalPuntos, 'puntos');
