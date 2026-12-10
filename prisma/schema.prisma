@@ -28,6 +28,7 @@ model User {
   validezCotizacion   Int                @default(30)
   // Avance de obra (checklist por proyecto + acceso de técnicos con teléfono y PIN). Apagado por defecto.
   avanceObra          Boolean            @default(false)
+  revisionFaltantes   Boolean            @default(false) // avisos de ítems que faltan en la cotización
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
   accounts            Account[]
@@ -114,6 +115,7 @@ model Project {
   descuentoConcepto  String?
   // Cotización de líneas libres: sin puntos ni materiales automáticos, solo las líneas que se agregan.
   soloLineas         Boolean              @default(false)
+  faltantesDescartados String[]          @default([]) // avisos de "ítem que falta" que el usuario descartó
   notas              String?
   origen             String               @default("interno") // "interno" | "web" (estimador de cedanet.net)
   inventoryClientId  String? // Link a cliente de inventario

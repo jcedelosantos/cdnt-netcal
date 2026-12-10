@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FadeIn } from '@/components/ui/animate';
-import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff, HardHat } from 'lucide-react';
+import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff, HardHat, ListChecks } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useSession } from 'next-auth/react';
 
@@ -24,6 +24,7 @@ interface EmpresaConfig {
   empresaNombreCuenta: string;
   validezCotizacion: number;
   avanceObra: boolean;
+  revisionFaltantes: boolean;
 }
 
 const VACIO: EmpresaConfig = {
@@ -32,6 +33,7 @@ const VACIO: EmpresaConfig = {
   empresaBanco: '', empresaCuenta: '', empresaTipoCuenta: '', empresaNombreCuenta: '',
   validezCotizacion: 30,
   avanceObra: false,
+  revisionFaltantes: false,
 };
 
 export default function ConfigClient() {
@@ -69,6 +71,7 @@ export default function ConfigClient() {
           empresaNombreCuenta: data.config.empresaNombreCuenta ?? '',
           validezCotizacion: data.config.validezCotizacion ?? 30,
           avanceObra: !!data.config.avanceObra,
+          revisionFaltantes: !!data.config.revisionFaltantes,
         });
       }
     } catch {
@@ -290,6 +293,40 @@ export default function ConfigClient() {
                   toast.success(v ? 'Avance de obra activado' : 'Avance de obra apagado');
                 }}
                 aria-label="Activar avance de obra"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </FadeIn>
+
+      <FadeIn>
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="font-display text-base flex items-center gap-2">
+              <ListChecks className="w-4 h-4 text-primary" /> Revisión de faltantes
+            </CardTitle>
+            <CardDescription>Avisa en la cotización si falta algo del diseño estándar</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-start justify-between gap-4">
+              <div className="text-sm">
+                <p className="font-medium">Avisar de ítems que faltan</p>
+                <p className="text-muted-foreground">
+                  En cada proyecto revisa los materiales: bandeja para NVR o router, 2 patch panels por switch, organizadores,
+                  patch cords, faceplates, regleta, disco del NVR… Tú confirmas cada aviso: lo agregas o lo descartas.
+                </p>
+              </div>
+              <Switch
+                checked={config.revisionFaltantes}
+                onCheckedChange={async (v) => {
+                  setConfig((prev) => ({ ...prev, revisionFaltantes: v }));
+                  const res = await fetch('/api/configuracion', {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revisionFaltantes: v }),
+                  });
+                  if (!res.ok) { toast.error('No se pudo guardar'); setConfig((prev) => ({ ...prev, revisionFaltantes: !v })); return; }
+                  toast.success(v ? 'Revisión de faltantes activada' : 'Revisión de faltantes apagada');
+                }}
+                aria-label="Activar revisión de faltantes"
               />
             </div>
           </CardContent>
