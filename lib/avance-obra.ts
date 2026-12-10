@@ -59,7 +59,7 @@ const NOMBRE_PUNTO: Record<string, string> = {
 };
 
 // Líneas de mano de obra de la cotización (ej. "TENDIDO Y PONCHADO DE CABLE", 54 punto).
-const RE_SERVICIO = /^(instalacion|montaje|tendido|ponchado|prueba|certificacion|etiquetado|reubicacion|configuracion|programacion|reporte|remocion|remover|retiro|desmonte|desinstalacion|mano de obra|servicio|canalizacion|fusion|levantamiento|puesta en marcha|limpieza)/;
+export const RE_SERVICIO = /^(instalacion|montaje|tendido|ponchado|prueba|certificacion|etiquetado|reubicacion|configuracion|programacion|reporte|remocion|remover|retiro|desmonte|desinstalacion|mano de obra|servicio|canalizacion|fusion|levantamiento|puesta en marcha|limpieza)/;
 const UNIDADES_GLOBALES = /^(global|gl|servicio|serv|lote|proyecto)$/;
 
 /** Tipo de tarea según el nombre (ya sin acentos y en minúsculas). */

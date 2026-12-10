@@ -131,6 +131,7 @@ model Project {
   obraZonas          ObraZona[]
   obraTareas         ObraTarea[]
   obraAvances        ObraAvance[]
+  obraPreparacion    ObraPreparacion[]
 
   @@index([userId])
   @@index([inventoryClientId])
@@ -823,4 +824,24 @@ model ObraAvance {
 
   @@index([projectId, createdAt])
   @@index([tareaId])
+}
+
+// Preparación antes de salir a la obra: herramientas, equipos de prueba, seguridad, consumibles y
+// materiales que hay que llevar. Sin precios. Los técnicos ven todo menos los materiales.
+model ObraPreparacion {
+  id        String    @id @default(cuid())
+  projectId String
+  categoria String    @default("herramienta") // herramienta, medicion, equipo, seguridad, consumible, documento, material, otro
+  nombre    String
+  cantidad  Int       @default(1)
+  unidad    String?
+  nota      String?
+  listo     Boolean   @default(false) // ya está cargado / empacado
+  listoPor  String?
+  listoAt   DateTime?
+  orden     Int       @default(0)
+  createdAt DateTime  @default(now())
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
