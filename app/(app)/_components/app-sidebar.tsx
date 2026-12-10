@@ -8,8 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   Network, LayoutDashboard, FolderOpen,
   LogOut, Menu, X, ChevronLeft, ChevronDown, User, Settings,
-  FileSpreadsheet, Package, Bell, TrendingUp, HardHat, BarChart2, Tags, Globe,
-} from 'lucide-react';
+  FileSpreadsheet, Package, Bell, TrendingUp, HardHat, BarChart2, Tags, Globe, ClipboardCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type NavItem = { href: string; label: string; icon: React.ElementType };
@@ -19,6 +18,7 @@ type NavEntry = NavItem | (NavGroup & { group: true });
 const nav: NavEntry[] = [
   { href: '/dashboard',  label: 'Dashboard',     icon: LayoutDashboard },
   { href: '/proyectos',  label: 'Proyectos', icon: FolderOpen },
+  { href: '/avance',     label: 'Avance de obra', icon: ClipboardCheck },
   { href: '/tecnicos',   label: 'Técnicos',   icon: HardHat },
   { href: '/inventario', label: 'Inventario', icon: Package },
   {
