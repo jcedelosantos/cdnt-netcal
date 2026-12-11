@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle, Briefcase, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle, Briefcase, ChevronDown, Image as ImageIcon } from 'lucide-react';
 import { CATEGORIAS_PREP } from '@/lib/preparacion-obra';
 import { ESTADO_LABEL, fraccionTarea, tipoSiAporta } from '@/lib/avance-obra';
 
@@ -284,11 +284,19 @@ export default function TecnicoProyecto({ params }: { params: { id: string } }) 
                 <span className="font-medium">Terminé esta tarea completa</span>
               </label>
               <Textarea value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Nota (opcional): qué hiciste, qué falta, algún problema" rows={3} />
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed p-3">
-                <Camera className="h-5 w-5 text-primary" />
-                <span className="truncate">{foto ? foto.name : 'Agregar foto (opcional)'}</span>
-                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
-              </label>
+              <div className="space-y-1">
+                <span className="text-xs text-muted-foreground">{foto ? `Foto: ${foto.name}` : 'Foto (opcional)'}</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-3">
+                    <Camera className="h-5 w-5 text-primary" /> <span>Tomar foto</span>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-3">
+                    <ImageIcon className="h-5 w-5 text-primary" /> <span>De la galería</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
+                  </label>
+                </div>
+              </div>
             </div>
           )}
           <DialogFooter>
