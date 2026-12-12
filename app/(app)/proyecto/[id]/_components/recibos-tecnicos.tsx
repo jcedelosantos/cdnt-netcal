@@ -32,6 +32,9 @@ const FACTORES = [
   { value: '1.5', label: '×1.5 (fuera de la ciudad / jornada extendida)' },
   { value: '2', label: '×2' },
 ];
+// Total sin el ajuste, con la tarifa que se esté poniendo: neto − ajuste actual − salario viejo + salario nuevo.
+const sinAjusteDe = (a: { r: { neto: number; bono: number; dias: number; tarifaDia: number; factor: number }; tarifa: string }) =>
+  a.r.neto - a.r.bono + ((parseFloat(a.tarifa) || 0) - a.r.tarifaDia) * a.r.dias * a.r.factor;
 const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
 export default function RecibosTecnicos({ projectId }: { projectId: string }) {
@@ -41,7 +44,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
   const [envio, setEnvio] = useState<{ tel: string; nombre: string; mensaje: string } | null>(null);
   const [borrar, setBorrar] = useState<Periodo | null>(null);
   // Ajustar el total de un técnico (ej. llevarlo a RD$8,000): guarda la diferencia como ajuste.
-  const [ajuste, setAjuste] = useState<{ p: Periodo; r: ReciboFila; total: string } | null>(null);
+  const [ajuste, setAjuste] = useState<{ p: Periodo; r: ReciboFila; total: string; tarifa: string } | null>(null);
   // Registrar el pago de un técnico, con el comprobante (foto o PDF de la transferencia).
   const [pago, setPago] = useState<{ p: Periodo; r: ReciboFila; fecha: string; metodoPago: string; referencia: string; archivo: File | null } | null>(null);
   const [deshacer, setDeshacer] = useState<{ p: Periodo; r: ReciboFila } | null>(null);
@@ -221,7 +224,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                       </Button>
                     )}
                     {!r.pagado && p.soloEsteProyecto && (
-                      <Button size="sm" variant="ghost" onClick={() => setAjuste({ p, r, total: String(Math.round(r.neto)) })} aria-label={`Ajustar el total de ${r.nombre}`}>
+                      <Button size="sm" variant="ghost" onClick={() => setAjuste({ p, r, total: String(Math.round(r.neto)), tarifa: String(r.tarifaDia) })} aria-label={`Ajustar el total de ${r.nombre}`}>
                         <SlidersHorizontal className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Ajustar</span>
                       </Button>
                     )}
@@ -335,14 +338,19 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
           <DialogHeader>
             <DialogTitle>Ajustar el recibo de {ajuste?.r.nombre}</DialogTitle>
             <DialogDescription>
-              Pon el total que va a recibir. La diferencia sale en su recibo como "Ajuste" y tendrá que aprobar el monto de nuevo.
+              Puedes cambiar su tarifa por día y poner el total que va a recibir. La diferencia sale en su recibo como "Ajuste" y tendrá que aprobar el monto de nuevo.
             </DialogDescription>
           </DialogHeader>
           {ajuste && (() => {
-            const sinAjuste = ajuste.r.neto - ajuste.r.bono;
+            const sinAjuste = sinAjusteDe(ajuste);
             const bono = (parseFloat(ajuste.total) || 0) - sinAjuste;
             return (
               <div className="space-y-2 text-sm">
+                <label className="block space-y-1">
+                  <span>Tarifa por día (RD$)</span>
+                  <Input inputMode="numeric" value={ajuste.tarifa} onChange={(e) => setAjuste({ ...ajuste, tarifa: e.target.value.replace(/[^\d.]/g, '') })} />
+                </label>
+                <p className="text-muted-foreground">{ajuste.r.dias.toLocaleString('es-DO')} días × {rd(parseFloat(ajuste.tarifa) || 0)}{ajuste.r.factor !== 1 ? ` × ${ajuste.r.factor}` : ''} = {rd((parseFloat(ajuste.tarifa) || 0) * ajuste.r.dias * ajuste.r.factor)}</p>
                 <label className="block space-y-1">
                   <span>Total a recibir (RD$)</span>
                   <Input inputMode="numeric" value={ajuste.total} onChange={(e) => setAjuste({ ...ajuste, total: e.target.value.replace(/[^\d.]/g, '') })} autoFocus />
@@ -355,8 +363,10 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
             <Button variant="outline" onClick={() => setAjuste(null)}>Cancelar</Button>
             <Button disabled={ocupado || !ajuste || !(parseFloat(ajuste.total) >= 0)} onClick={async () => {
               if (!ajuste) return;
-              const bono = (parseFloat(ajuste.total) || 0) - (ajuste.r.neto - ajuste.r.bono);
-              if (await llamar(`${base}/${ajuste.p.id}`, 'PATCH', { ajuste: { tecnicoId: ajuste.r.tecnicoId, bono } }, 'Recibo ajustado')) setAjuste(null);
+              const bono = (parseFloat(ajuste.total) || 0) - sinAjusteDe(ajuste);
+              const tarifa = parseFloat(ajuste.tarifa) || 0;
+              const cuerpo = { tecnicoId: ajuste.r.tecnicoId, bono, ...(tarifa > 0 && tarifa !== ajuste.r.tarifaDia ? { tarifaDia: tarifa } : {}) };
+              if (await llamar(`${base}/${ajuste.p.id}`, 'PATCH', { ajuste: cuerpo }, 'Recibo ajustado')) setAjuste(null);
             }}>Guardar</Button>
           </DialogFooter>
         </DialogContent>
