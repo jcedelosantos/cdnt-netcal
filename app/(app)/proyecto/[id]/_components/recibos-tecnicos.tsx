@@ -80,11 +80,25 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
 
   const abrirEnvio = (p: Periodo, r: ReciboFila) => {
     const url = `${window.location.origin}/tecnico/recibos${r.reciboId ? `#${r.reciboId}` : ''}`;
+    // Mensaje de solo texto con todo lo que se tomó en cuenta (para WhatsApp o copiar).
+    const salario = r.neto + r.anticipos - r.reposicion;
+    const rango = (() => {
+      const f = (iso: string) => new Date(iso).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      return p.fechaInicio.slice(0, 10) === p.fechaFin.slice(0, 10) ? f(p.fechaInicio) : `del ${f(p.fechaInicio)} al ${f(p.fechaFin)}`;
+    })();
+    const dias = `${r.dias.toLocaleString('es-DO')} ${r.dias === 1 ? 'día' : 'días'}${r.dias % 1 ? ' (incluye medio día)' : ''}`;
     const mensaje = [
-      `Hola ${r.nombre.split(' ')[0]}, te comparto tu recibo de pago de ${p.nombre}:`,
-      `${r.dias.toLocaleString('es-DO')} ${r.dias === 1 ? 'día' : 'días'} a ${rd(r.tarifaDia)}${r.factor !== 1 ? ` ×${r.factor}` : ''}${r.reposicion > 0 ? ` + reposición de compras ${rd(r.reposicion)}` : ''}, total *${rd(r.neto)}*${p.estado === 'pagado' ? ' (pagado)' : ''}.`,
+      `Hola ${r.nombre.split(' ')[0]}, este es tu recibo de pago de *${p.nombre}*:`,
       '',
-      'Revísalo y marca la casilla para aprobar el monto en NetPlanner (entras con tu celular y tu PIN):',
+      `• Días trabajados: ${dias}, ${rango}.`,
+      `• Tarifa base: ${rd(r.tarifaDia)} por día.`,
+      ...(r.factor !== 1 ? [`• Ajuste ×${r.factor}${r.factorMotivo ? ` por ${r.factorMotivo.toLowerCase()}` : ''}: ${rd(r.tarifaDia * r.factor)} por día.`] : []),
+      `• Salario: ${rd(salario)}.`,
+      ...(r.reposicion > 0 ? [`• ${r.notaReposicion ?? 'Reposición de compras'}: ${rd(r.reposicion)}.`] : []),
+      ...(r.anticipos > 0 ? [`• Avances ya recibidos: −${rd(r.anticipos)}.`] : []),
+      `*Total ${p.estado === 'pagado' ? 'pagado' : 'a recibir'}: ${rd(r.neto)}*`,
+      '',
+      'Revísalo y marca la casilla para aprobar el monto (entras con tu celular y tu PIN):',
       url,
     ].join('\n');
     const tel = String(r.telefono ?? '').replace(/\D/g, '');
