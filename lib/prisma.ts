@@ -8,7 +8,7 @@ function createPrismaClient() {
   const client = new PrismaClient({
     log: ['error'],
     // El hash del PIN de los técnicos nunca sale en las respuestas; quien lo necesita lo pide con select.
-    omit: { tecnico: { pinHash: true } },
+    omit: { tecnico: { pinHash: true }, detallePago: { comprobante: true } },
   });
 
   // Use middleware to handle connection errors transparently

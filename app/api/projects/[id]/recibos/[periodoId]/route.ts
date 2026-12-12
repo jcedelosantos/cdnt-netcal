@@ -17,13 +17,41 @@ export async function PATCH(req: Request, { params }: { params: { id: string; pe
   const p = await periodoDelProyecto(d.userId, params.id, params.periodoId);
   if (!p) return NextResponse.json({ error: 'No encontrado' }, { status: 404 });
   const body = await req.json().catch(() => ({}));
+
+  // Ajustar el recibo de un técnico (ej. llevarlo a un total redondo) sin tocar los demás.
+  if (body?.ajuste) {
+    if (p.estado === 'pagado') return NextResponse.json({ error: 'Ya está pagado; márcalo por pagar antes de ajustar.' }, { status: 400 });
+    const det = await prisma.detallePago.findFirst({ where: { periodoPagoId: p.id, tecnicoId: String(body.ajuste.tecnicoId ?? '') } });
+    if (!det) return NextResponse.json({ error: 'Recibo no encontrado' }, { status: 404 });
+    if (det.estado === 'pagado') return NextResponse.json({ error: 'Ya se le pagó; deshaz el pago antes de ajustar.' }, { status: 400 });
+    const bono = Math.round(Number(body.ajuste.bono) * 100) / 100;
+    if (!Number.isFinite(bono) || Math.abs(bono) > 1_000_000) return NextResponse.json({ error: 'Monto no válido' }, { status: 400 });
+    const delta = bono - (det.bonificaciones || 0);
+    const pagoNeto = det.pagoNeto + delta;
+    if (pagoNeto < 0) return NextResponse.json({ error: 'El total no puede quedar negativo' }, { status: 400 });
+    await prisma.$transaction([
+      prisma.detallePago.update({ where: { id: det.id }, data: { bonificaciones: bono, pagoBruto: det.pagoBruto + delta, pagoNeto } }),
+      prisma.periodoPago.update({ where: { id: p.id }, data: { totalBruto: p.totalBruto + delta, totalNeto: Math.max(0, p.totalNeto + delta) } }),
+      // Cambió el monto: el técnico tiene que aprobarlo de nuevo.
+      prisma.recibo.updateMany({ where: { periodoPagoId: p.id, tecnicoId: det.tecnicoId }, data: { estado: 'pendiente', firmadoEn: null } }),
+    ]);
+    return NextResponse.json({ ok: true });
+  }
+
   const pagado = !!body?.pagado;
-  await prisma.periodoPago.update({
-    where: { id: p.id },
-    data: pagado
-      ? { estado: 'pagado', fechaPago: new Date(), metodoPago: String(body?.metodoPago ?? '').trim().slice(0, 60) || p.metodoPago }
-      : { estado: 'revision', fechaPago: null },
-  });
+  const ahora = new Date();
+  await prisma.$transaction([
+    prisma.periodoPago.update({
+      where: { id: p.id },
+      data: pagado
+        ? { estado: 'pagado', fechaPago: ahora, metodoPago: String(body?.metodoPago ?? '').trim().slice(0, 60) || p.metodoPago }
+        : { estado: 'revision', fechaPago: null },
+    }),
+    // El pago de cada técnico sigue al del período (los ya pagados conservan su fecha y comprobante).
+    pagado
+      ? prisma.detallePago.updateMany({ where: { periodoPagoId: p.id, estado: { not: 'pagado' } }, data: { estado: 'pagado', fechaPago: ahora } })
+      : prisma.detallePago.updateMany({ where: { periodoPagoId: p.id }, data: { estado: 'pendiente', fechaPago: null } }),
+  ]);
   return NextResponse.json({ ok: true });
 }
 
@@ -34,6 +62,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string; 
   const p = await periodoDelProyecto(d.userId, params.id, params.periodoId);
   if (!p) return NextResponse.json({ error: 'No encontrado' }, { status: 404 });
   if (p.estado === 'pagado') return NextResponse.json({ error: 'Ya está pagado; márcalo por pagar antes de borrarlo.' }, { status: 400 });
+  if (await prisma.detallePago.count({ where: { periodoPagoId: p.id, estado: 'pagado' } }))
+    return NextResponse.json({ error: 'Ya hay técnicos pagados; deshaz esos pagos antes de borrar.' }, { status: 400 });
   await prisma.$transaction([
     prisma.recibo.deleteMany({ where: { periodoPagoId: p.id } }),
     prisma.anticipo.updateMany({ where: { periodoPagoId: p.id }, data: { estado: 'pendiente', periodoPagoId: null } }),

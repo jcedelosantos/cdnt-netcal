@@ -135,8 +135,9 @@ export async function generarReciboTecnicoPDF({ empresa, tec, p, d, jornadasTec 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(80);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(80);
     // La reposición de compras se muestra aparte del salario.
-    doc.text(d.otrosIngresos > 0 ? 'Salario:' : 'Pago bruto:', colL, sumY);
-    doc.text(`RD$ ${((d.pagoBruto || 0) - (d.otrosIngresos || 0)).toLocaleString()}`, pageW - 14, sumY, { align: 'right' });
+    // Salario aparte de la reposición de compras y de las bonificaciones/ajustes (cada uno en su línea).
+    doc.text('Salario:', colL, sumY);
+    doc.text(`RD$ ${((d.pagoBruto || 0) - (d.otrosIngresos || 0) - (d.bonificaciones || 0) - (d.viaticos || 0) - (d.transporte || 0) - (d.alimentacion || 0)).toLocaleString()}`, pageW - 14, sumY, { align: 'right' });
     let offsetY = 6;
     if (d.viaticos > 0) {
       doc.text('Viáticos:', colL, sumY + offsetY);
@@ -159,7 +160,7 @@ export async function generarReciboTecnicoPDF({ empresa, tec, p, d, jornadasTec 
       offsetY += 6;
     }
     if (d.bonificaciones > 0) {
-      doc.text('Bonificaciones:', colL, sumY + offsetY);
+      doc.text('Bonificación / ajuste:', colL, sumY + offsetY);
       doc.text(`+ RD$ ${d.bonificaciones.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
       offsetY += 6;
     }

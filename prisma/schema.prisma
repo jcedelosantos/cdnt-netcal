@@ -602,6 +602,10 @@ model DetallePago {
   estado         String   @default("pendiente") // pendiente, aprobado, pagado
   metodoPago     String?
   referencia     String?
+  fechaPago      DateTime?
+  comprobante    Bytes? // foto o PDF de la transferencia / pago
+  comprobanteTipo   String?
+  comprobanteNombre String?
   notas          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
