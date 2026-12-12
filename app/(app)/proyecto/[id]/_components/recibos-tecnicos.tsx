@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2 } from 'lucide-react';
+import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2, FileText } from 'lucide-react';
 
 interface Tec { id: string; nombre: string; telefono: string | null; tarifaDiaria: number; asignado: boolean }
 interface ReciboFila {
@@ -91,6 +91,28 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
     setEnvio({ tel: tel.length === 10 ? `1${tel}` : tel, nombre: r.nombre, mensaje });
   };
 
+  // Mismo PDF de Técnicos > Pagos: logo y datos de la empresa, ficha del técnico, jornadas y firma.
+  const descargarPDF = async (p: Periodo, r: ReciboFila) => {
+    try {
+      const [per, cfg, tecs] = await Promise.all([
+        fetch(`/api/periodos-pago/${p.id}`).then((x) => x.json()),
+        fetch('/api/configuracion').then((x) => x.json()),
+        fetch('/api/tecnicos').then((x) => x.json()),
+      ]);
+      const lista = Array.isArray(tecs) ? tecs : tecs?.tecnicos ?? [];
+      const d = (per.detalles ?? []).find((x: any) => x.tecnicoId === r.tecnicoId);
+      if (!d) { toast.error('No se encontró el recibo'); return; }
+      const { generarReciboTecnicoPDF } = await import('@/lib/recibo-pdf');
+      await generarReciboTecnicoPDF({
+        empresa: cfg?.config ?? {}, p: per, d,
+        tec: lista.find((t: any) => t.id === r.tecnicoId) ?? { nombre: r.nombre },
+        jornadasTec: (per.jornadas ?? []).filter((j: any) => j.tecnicoId === r.tecnicoId),
+      });
+    } catch {
+      toast.error('No se pudo generar el PDF');
+    }
+  };
+
   const totalNuevo = nuevo ? nuevo.filas.filter((f) => f.incluir).reduce((s, f) => s + totalFila(f, nuevo.factor), 0) : 0;
 
   return (
@@ -141,6 +163,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                         : <p className="flex items-center gap-1 text-xs text-amber-700"><Clock className="h-3 w-3" /> Falta su aprobación</p>}
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums">{rd(r.neto)}</span>
+                    <Button size="sm" variant="ghost" onClick={() => descargarPDF(p, r)} aria-label={`PDF del recibo de ${r.nombre}`}><FileText className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">PDF</span></Button>
                     <Button size="sm" variant="outline" onClick={() => abrirEnvio(p, r)}><Send className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Enviar</span></Button>
                   </li>
                 ))}
