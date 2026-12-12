@@ -22,6 +22,12 @@ function calcDias(data: any): number {
   return Math.max(1, parseInt(data.diasTrabajados) || 1);
 }
 
+/** Ajuste de la tarifa por ocasión (×1.5 fuera de la ciudad o jornada extendida). Entre 0.5 y 3. */
+function factorDe(data: any): number {
+  const f = parseFloat(data?.factor);
+  return Number.isFinite(f) && f >= 0.5 && f <= 3 ? f : 1;
+}
+
 function calcTotal(data: any) {
   const tarifa = parseFloat(data.tarifaDia) || 0;
   const dias = calcDias(data);
@@ -34,7 +40,7 @@ function calcTotal(data: any) {
   else if (tipo === 'fin_semana') tarifaPorDia = tarifa * 1.5;
   else if (tipo === 'feriado') tarifaPorDia = tarifa * 2;
 
-  const base = tarifaPorDia * dias;
+  const base = tarifaPorDia * dias * factorDe(data);
   const horasExtra = parseFloat(data.horasExtra) || 0;
   const tarifaHE = parseFloat(data.tarifaHoraExtra) || 0;
   const extras = horasExtra * tarifaHE;
@@ -117,6 +123,8 @@ export async function POST(request: Request) {
         horasTotales: parseFloat(data.horasTotales) || 0,
         horasExtra: parseFloat(data.horasExtra) || 0,
         tipoJornada: data.tipoJornada || 'completa',
+        factor: factorDe(data),
+        factorMotivo: factorDe(data) !== 1 ? (String(data.factorMotivo ?? '').trim().slice(0, 120) || null) : null,
         tarifaDia: parseFloat(data.tarifaDia) || 0,
         tarifaHoraExtra: parseFloat(data.tarifaHoraExtra) || 0,
         bonificacion: parseFloat(data.bonificacion) || 0,

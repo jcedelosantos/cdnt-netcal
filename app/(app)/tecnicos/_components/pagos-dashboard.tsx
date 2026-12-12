@@ -1,6 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Plus, Loader2, DollarSign, CheckCircle2, Clock, AlertTriangle, X, FileText, Trash2 } from 'lucide-react';
+import { Plus, Loader2, DollarSign, CheckCircle2, Clock, AlertTriangle, X, FileText, Trash2, Send, Copy, MessageCircle } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -44,6 +47,8 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
   const [selectedPeriodo, setSelectedPeriodo] = useState<any>(null);
   const [cerrando, setCerrando] = useState('');
   const [empresa, setEmpresa] = useState<any>({});
+  // Enviar recibo al técnico (WhatsApp o copiar): mensaje con el monto y el enlace a /tecnico/recibos.
+  const [envio, setEnvio] = useState<{ tel: string; nombre: string; mensaje: string } | null>(null);
 
   const loadPeriodos = async () => {
     const [pRes, aRes, cfgRes] = await Promise.all([
@@ -302,7 +307,7 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
     if (tec?.telefono) doc.text(`Tel: ${tec.telefono}`, 80, fichaY + 14);
     // Días trabajados badge
     doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...PRI);
-    doc.text(`${d.diasTrabajados ?? 1}`, pageW - 40, fichaY + 10, { align: 'center' });
+    doc.text(`${(diasConMedias(jornadasTec) || d.diasTrabajados || 1).toLocaleString('es-DO')}`, pageW - 40, fichaY + 10, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120);
     doc.text('días trabajados', pageW - 40, fichaY + 16, { align: 'center' });
 
@@ -316,7 +321,7 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
         periodo,
         String(j.diasTrabajados ?? 1),
         j.project?.nombre ?? '—',
-        j.tipoJornada?.replace('_', ' ') ?? '—',
+        (j.tipoJornada?.replace('_', ' ') ?? '—') + (j.factor && j.factor !== 1 ? ` ×${j.factor}${j.factorMotivo ? ` (${j.factorMotivo})` : ''}` : ''),
         `RD$ ${(j.tarifaDia || 0).toLocaleString()}`,
         j.horasExtra > 0 ? `${j.horasExtra}h` : '—',
         `RD$ ${(j.totalJornada || 0).toLocaleString()}`,
@@ -432,6 +437,26 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
 
     const nombre = (tec?.nombre ?? 'tecnico').replace(/\s+/g, '-').toLowerCase();
     doc.save(`recibo-${nombre}-${p.nombre.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}.pdf`);
+  };
+
+  const diasConMedias = (js: any[]) => js.reduce((s: number, j: any) => s + (j.diasTrabajados ?? 1) * (j.tipoJornada === 'media' ? 0.5 : 1), 0);
+
+  const abrirEnvio = (p: any, d: any) => {
+    const tec = tecnicos.find((t: any) => t.id === d.tecnicoId);
+    const recibo = (p.recibos ?? []).find((r: any) => r.detallePagoId === d.id || r.tecnicoId === d.tecnicoId);
+    const js = (p.jornadas ?? []).filter((j: any) => j.tecnicoId === d.tecnicoId);
+    const n = diasConMedias(js) || d.diasTrabajados;
+    const nombre = (tec?.nombre ?? '').split(' ')[0];
+    const url = `${window.location.origin}/tecnico/recibos${recibo ? `#${recibo.id}` : ''}`;
+    const mensaje = [
+      `Hola ${nombre}, te comparto tu recibo de pago${p.nombre ? ` de ${p.nombre}` : ''}:`,
+      `${n.toLocaleString('es-DO')} ${n === 1 ? 'día' : 'días'} trabajados, *RD$ ${Math.round(d.pagoNeto || 0).toLocaleString('es-DO')}*${p.estado === 'pagado' ? ' (pagado)' : ''}.`,
+      '',
+      `Revísalo y marca la casilla para aprobar el monto en NetPlanner (entras con tu celular y tu PIN):`,
+      url,
+    ].join('\n');
+    const tel = String(tec?.telefono ?? '').replace(/\D/g, '');
+    setEnvio({ tel: tel.length === 10 ? `1${tel}` : tel, nombre: tec?.nombre ?? '', mensaje });
   };
 
   const pendientesAnticipo = anticipos.filter(a => a.estado === 'pendiente');
@@ -689,8 +714,24 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
                           <div className="min-w-0">
                             <p className="font-medium truncate">{tec?.nombre ?? d.tecnicoId}</p>
                             {fechasRango && <p className="text-primary/80 font-medium">{fechasRango}</p>}
-                            <p className="text-muted-foreground">{d.diasTrabajados}d · RD$ {d.pagoNeto.toLocaleString()}</p>
+                            <p className="text-muted-foreground">{diasConMedias(jornadasTec) || d.diasTrabajados}d · RD$ {d.pagoNeto.toLocaleString()}</p>
+                            {(() => {
+                              const rec = (p.recibos ?? []).find((r: any) => r.tecnicoId === d.tecnicoId);
+                              if (!rec || p.estado === 'borrador') return null;
+                              return rec.estado === 'firmado'
+                                ? <p className="text-emerald-700 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Aprobó el monto{rec.firmadoEn ? ` (${new Date(rec.firmadoEn).toLocaleDateString('es-DO', { day: 'numeric', month: 'short' })})` : ''}</p>
+                                : <p className="text-amber-700 flex items-center gap-1"><Clock className="w-3 h-3" /> Falta su aprobación</p>;
+                            })()}
                           </div>
+                          {p.estado !== 'borrador' && p.estado !== 'anulado' && (
+                            <button
+                              onClick={() => abrirEnvio(p, d)}
+                              title="Enviar recibo al técnico"
+                              className="shrink-0 p-1 rounded hover:bg-primary/10 text-primary/60 hover:text-primary transition-colors"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             onClick={() => exportPDFTecnico(p, d)}
                             title="Descargar recibo individual"
@@ -746,6 +787,33 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
           })}
         </div>
       )}
+
+      {/* Enviar recibo al técnico */}
+      <Dialog open={!!envio} onOpenChange={(o) => !o && setEnvio(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Enviar recibo a {envio?.nombre}</DialogTitle>
+            <DialogDescription>Lo ve en su celular, en "Mis recibos", y marca la casilla para aprobar el monto. Aquí verás "Aprobó el monto".</DialogDescription>
+          </DialogHeader>
+          {envio && (
+            <Textarea rows={8} value={envio.mensaje} onChange={(e) => setEnvio({ ...envio, mensaje: e.target.value })} />
+          )}
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={async () => {
+              try { await navigator.clipboard.writeText(envio?.mensaje ?? ''); toast.success('Mensaje copiado'); } catch { toast.error('No se pudo copiar'); }
+            }}>
+              <Copy className="w-4 h-4 mr-1" /> Copiar mensaje
+            </Button>
+            {envio && (
+              <Button asChild>
+                <a href={`https://wa.me/${envio.tel}?text=${encodeURIComponent(envio.mensaje)}`} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="w-4 h-4 mr-1" /> Enviar por WhatsApp
+                </a>
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Nuevo periodo */}
       {showNuevoPeriodo && (
