@@ -27,6 +27,7 @@ import { exportarPDF, exportarExcel, exportarWord, pdfCotizacionBlob, type Expor
 import { lineasCotizacion } from '@/lib/cotizacion-lineas';
 import AvanceObra from './avance-obra';
 import RevisionFaltantes from './revision-faltantes';
+import AtajosObra from './atajos-obra';
 
 const CATEGORIA_ICONS: Record<string, any> = {
   'Cableado Estructurado': Cable,
@@ -862,6 +863,7 @@ export default function ProjectDetailClient({ projectId }: Props) {
                 </span>
               )}
             </div>
+            <AtajosObra />
             <p className="text-sm text-muted-foreground mt-1">
               {project?.cliente ?? ''}{project?.cliente && project?.ubicacion ? ' • ' : ''}{project?.ubicacion ?? ''}
               {!project?.soloLineas && <>{' • '}{project?.categoriaCable ?? 'Cat6'}</>}
