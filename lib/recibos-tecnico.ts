@@ -47,6 +47,8 @@ export async function recibosDelTecnico(tecnicoId: string, userId: string, recib
       jornadas: js.map(({ periodoPagoId, project, ...j }) => ({ ...j, proyecto: project?.nombre ?? null })),
       reposicion: d?.otrosIngresos ?? 0,
       bono: d?.bonificaciones ?? 0,
+      bonoConcepto: d?.bonoConcepto ?? null,
+      concepto: js.find((j) => j.actividades)?.actividades ?? null,
       notaReposicion: d?.notas ?? null,
       bruto: d?.pagoBruto ?? 0,
       anticipos: d?.anticipos ?? 0,
