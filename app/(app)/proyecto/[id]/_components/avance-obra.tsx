@@ -16,6 +16,7 @@ import {
   UserPlus, X, MessageCircle, Layers, Copy, Link2,
 } from 'lucide-react';
 import PreparacionObra from './preparacion-obra';
+import RecibosTecnicos from './recibos-tecnicos';
 import { ESTADO_LABEL, TIPOS_TAREA, diaRD, fraccionTarea, porcentajeAvance, tipoSiAporta } from '@/lib/avance-obra';
 
 interface Tarea {
@@ -404,6 +405,8 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
           </section>
         </CardContent>
       </Card>
+
+      <RecibosTecnicos projectId={projectId} />
 
       {/* Editar / nueva tarea */}
       <Dialog open={!!tareaEdit} onOpenChange={(o) => !o && setTareaEdit(null)}>

@@ -44,6 +44,8 @@ export async function recibosDelTecnico(tecnicoId: string, userId: string, recib
       // Días con medias jornadas: 4 completas + 1 media = 4.5
       dias: js.reduce((s, j) => s + (j.diasTrabajados || 1) * (j.tipoJornada === 'media' ? 0.5 : 1), 0) || d?.diasTrabajados || 0,
       jornadas: js.map(({ periodoPagoId, project, ...j }) => ({ ...j, proyecto: project?.nombre ?? null })),
+      reposicion: d?.otrosIngresos ?? 0,
+      notaReposicion: d?.notas ?? null,
       bruto: d?.pagoBruto ?? 0,
       anticipos: d?.anticipos ?? 0,
       descuentos: d?.descuentos ?? 0,
