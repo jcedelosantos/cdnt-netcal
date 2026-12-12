@@ -41,6 +41,8 @@ export async function PUT(request: Request, { params }: { params: { id: string }
         horasTotales: data.horasTotales !== undefined ? parseFloat(data.horasTotales) : existing.horasTotales,
         horasExtra: data.horasExtra !== undefined ? parseFloat(data.horasExtra) : existing.horasExtra,
         tipoJornada: data.tipoJornada ?? existing.tipoJornada,
+        factor: data.factor !== undefined ? (Number.isFinite(parseFloat(data.factor)) && parseFloat(data.factor) >= 0.5 && parseFloat(data.factor) <= 3 ? parseFloat(data.factor) : 1) : existing.factor,
+        factorMotivo: data.factorMotivo !== undefined ? (String(data.factorMotivo ?? '').trim().slice(0, 120) || null) : existing.factorMotivo,
         tarifaDia: data.tarifaDia !== undefined ? parseFloat(data.tarifaDia) : existing.tarifaDia,
         tarifaHoraExtra: data.tarifaHoraExtra !== undefined ? parseFloat(data.tarifaHoraExtra) : existing.tarifaHoraExtra,
         bonificacion: data.bonificacion !== undefined ? parseFloat(data.bonificacion) : existing.bonificacion,

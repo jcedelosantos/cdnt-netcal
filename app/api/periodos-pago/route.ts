@@ -13,6 +13,7 @@ export async function GET(request: Request) {
     where: { userId },
     include: {
       detalles: true,
+      recibos: { select: { id: true, numero: true, tecnicoId: true, detallePagoId: true, estado: true, firmadoEn: true } },
       _count: { select: { jornadas: true } },
       jornadas: {
         include: {

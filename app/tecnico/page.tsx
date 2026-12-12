@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { HardHat, LogOut, MapPin, ChevronRight, Loader2 } from 'lucide-react';
+import { HardHat, LogOut, MapPin, ChevronRight, Loader2, Receipt } from 'lucide-react';
 
 interface Proyecto { id: string; nombre: string; cliente: string | null; ubicacion: string | null; porcentaje: number; tareas: number; pendientes: number; mias: number }
 
@@ -87,6 +87,11 @@ export default function TecnicoInicio() {
         </div>
         <Button variant="ghost" size="sm" onClick={salir}><LogOut className="mr-1 h-4 w-4" /> Salir</Button>
       </header>
+      <Link href="/tecnico/recibos" className="mb-5 flex items-center gap-3 rounded-xl border bg-background p-4 shadow-sm active:bg-muted">
+        <Receipt className="h-5 w-5 text-primary" />
+        <span className="flex-1 font-semibold">Mis recibos de pago</span>
+        <ChevronRight className="h-5 w-5 text-muted-foreground" />
+      </Link>
       <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Mis proyectos</h2>
       {proyectos.length === 0 && (
         <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">No tienes proyectos asignados. Avísale a la oficina.</p>

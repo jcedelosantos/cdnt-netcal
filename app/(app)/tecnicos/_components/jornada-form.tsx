@@ -5,6 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+// Ajuste de la tarifa del día para una ocasión (ej. obra fuera de la ciudad o jornada extendida).
+const FACTORES = [
+  { value: '1', label: 'Sin ajuste (×1)' },
+  { value: '1.25', label: '×1.25' },
+  { value: '1.5', label: '×1.5 (fuera de la ciudad / jornada extendida)' },
+  { value: '2', label: '×2' },
+];
+
 const TIPOS_JORNADA = [
   { value: 'completa', label: 'Jornada completa', mult: 1 },
   { value: 'media', label: 'Media jornada', mult: 0.5 },
@@ -258,6 +266,8 @@ export default function JornadaForm({ tecnicos, proyectos, onClose, onSaved, pre
         horasTotales: source.horasTotales?.toString() ?? '9',
         horasExtra: source.horasExtra?.toString() ?? '0',
         tipoJornada: source.tipoJornada ?? 'completa',
+        factor: source.factor?.toString() ?? '1',
+        factorMotivo: source.factorMotivo ?? '',
         tarifaDia: source.tarifaDia?.toString() ?? '',
         tarifaHoraExtra: source.tarifaHoraExtra?.toString() ?? '0',
         bonificacion: source.bonificacion?.toString() ?? '0',
@@ -281,6 +291,8 @@ export default function JornadaForm({ tecnicos, proyectos, onClose, onSaved, pre
       horasTotales: '9',
       horasExtra: '0',
       tipoJornada: 'completa',
+      factor: '1',
+      factorMotivo: '',
       tarifaDia: '',
       tarifaHoraExtra: '',
       bonificacion: '0',
@@ -351,7 +363,7 @@ export default function JornadaForm({ tecnicos, proyectos, onClose, onSaved, pre
     if (tipo?.mult !== null && tipo?.mult !== undefined) tarifaPorDia = tarifa * tipo.mult;
     else tarifaPorDia = (parseFloat(form.horasTotales) || 0) * (tarifa / 8 || 0);
 
-    const base = tarifaPorDia * diasTrabajados;
+    const base = tarifaPorDia * diasTrabajados * (parseFloat(form.factor) || 1);
     const extras = (parseFloat(form.horasExtra) || 0) * (parseFloat(form.tarifaHoraExtra) || 0);
     return Math.max(0,
       base + extras +
@@ -532,6 +544,26 @@ export default function JornadaForm({ tecnicos, proyectos, onClose, onSaved, pre
             </div>
           </div>
 
+          {/* Ajuste de tarifa por ocasión */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label>Ajuste de la tarifa</Label>
+              <select className="w-full border rounded-md px-3 py-2 text-sm" value={form.factor}
+                onChange={e => {
+                  const v = e.target.value;
+                  setForm(f => ({ ...f, factor: v, factorMotivo: v === '1' ? '' : (f.factorMotivo || (v === '1.5' ? 'Fuera de la ciudad / jornada extendida' : '')) }));
+                }}>
+                {FACTORES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </select>
+            </div>
+            {form.factor !== '1' && (
+              <div>
+                <Label>Motivo del ajuste</Label>
+                <Input value={form.factorMotivo} onChange={e => set('factorMotivo', e.target.value)} placeholder="Ej. Fuera de la ciudad / jornada extendida" />
+              </div>
+            )}
+          </div>
+
           {/* Tarifas */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
@@ -574,8 +606,8 @@ export default function JornadaForm({ tecnicos, proyectos, onClose, onSaved, pre
             </div>
             {diasTrabajados > 1 && (
               <div className="text-right text-xs text-muted-foreground shrink-0">
-                <p>{diasTrabajados} días × RD$ {(parseFloat(form.tarifaDia) || 0).toLocaleString()}</p>
-                <p>= RD$ {(diasTrabajados * (parseFloat(form.tarifaDia) || 0)).toLocaleString()} base</p>
+                <p>{diasTrabajados} días × RD$ {(parseFloat(form.tarifaDia) || 0).toLocaleString()}{form.factor !== '1' ? ` × ${form.factor}` : ''}</p>
+                <p>= RD$ {(diasTrabajados * (parseFloat(form.tarifaDia) || 0) * (parseFloat(form.factor) || 1)).toLocaleString()} base</p>
               </div>
             )}
           </div>

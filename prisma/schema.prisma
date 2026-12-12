@@ -521,6 +521,8 @@ model Jornada {
   horasTotales       Float     @default(0)
   horasExtra         Float     @default(0)
   tipoJornada        String    @default("completa") // completa, media, horas, nocturna, fin_semana, feriado
+  factor             Float     @default(1) // ajuste de la tarifa por ocasión (ej. 1.5 fuera de la ciudad / jornada extendida)
+  factorMotivo       String?
   tarifaDia          Float     @default(0)
   tarifaHoraExtra    Float     @default(0)
   bonificacion       Float     @default(0)
