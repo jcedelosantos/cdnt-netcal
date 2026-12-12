@@ -26,11 +26,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string; pe
     if (det.estado === 'pagado') return NextResponse.json({ error: 'Ya se le pagó; deshaz el pago antes de ajustar.' }, { status: 400 });
     const bono = Math.round(Number(body.ajuste.bono) * 100) / 100;
     if (!Number.isFinite(bono) || Math.abs(bono) > 1_000_000) return NextResponse.json({ error: 'Monto no válido' }, { status: 400 });
-    const delta = bono - (det.bonificaciones || 0);
+    // Opcional: cambiar la tarifa por día (recalcula sus jornadas y el salario).
+    const tarifa = body.ajuste.tarifaDia != null ? Math.round(Number(body.ajuste.tarifaDia) * 100) / 100 : null;
+    if (tarifa != null && (!Number.isFinite(tarifa) || tarifa <= 0 || tarifa > 1_000_000)) return NextResponse.json({ error: 'Tarifa no válida' }, { status: 400 });
+    const js = tarifa != null ? await prisma.jornada.findMany({ where: { periodoPagoId: p.id, tecnicoId: det.tecnicoId } }) : [];
+    const salarioDe = (j: { diasTrabajados: number; tipoJornada: string; factor: number }, t: number) =>
+      t * (j.diasTrabajados || 1) * (j.tipoJornada === 'media' ? 0.5 : 1) * (j.factor || 1);
+    const deltaSalario = js.reduce((s, j) => s + salarioDe(j, tarifa!) - salarioDe(j, j.tarifaDia), 0);
+    const delta = deltaSalario + bono - (det.bonificaciones || 0);
     const pagoNeto = det.pagoNeto + delta;
     if (pagoNeto < 0) return NextResponse.json({ error: 'El total no puede quedar negativo' }, { status: 400 });
     await prisma.$transaction([
-      prisma.detallePago.update({ where: { id: det.id }, data: { bonificaciones: bono, pagoBruto: det.pagoBruto + delta, pagoNeto } }),
+      ...js.map((j) => prisma.jornada.update({ where: { id: j.id }, data: { tarifaDia: tarifa!, totalJornada: j.totalJornada + salarioDe(j, tarifa!) - salarioDe(j, j.tarifaDia) } })),
+      prisma.detallePago.update({ where: { id: det.id }, data: { bonificaciones: bono, salarioBase: det.salarioBase + deltaSalario, pagoBruto: det.pagoBruto + delta, pagoNeto } }),
       prisma.periodoPago.update({ where: { id: p.id }, data: { totalBruto: p.totalBruto + delta, totalNeto: Math.max(0, p.totalNeto + delta) } }),
       // Cambió el monto: el técnico tiene que aprobarlo de nuevo.
       prisma.recibo.updateMany({ where: { periodoPagoId: p.id, tecnicoId: det.tecnicoId }, data: { estado: 'pendiente', firmadoEn: null } }),
