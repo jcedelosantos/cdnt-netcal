@@ -12,6 +12,7 @@ import JornadaForm from './_components/jornada-form';
 import CalendarioView from './_components/calendario-view';
 import PagosDashboard from './_components/pagos-dashboard';
 import ReporteTecnicos from './_components/reporte-tecnicos';
+import FichaTecnico from './_components/ficha-tecnico';
 
 type Tab = 'dashboard' | 'tecnicos' | 'jornadas' | 'calendario' | 'pagos' | 'reportes';
 
@@ -50,6 +51,8 @@ export default function TecnicosPage() {
   const [editingTecnico, setEditingTecnico] = useState<any>(null);
   const [editingJornada, setEditingJornada] = useState<any>(null);
   const [copyingJornada, setCopyingJornada] = useState<any>(null);
+  // Ficha: proyectos trabajados y recibos del técnico.
+  const [ficha, setFicha] = useState<{ id: string; nombre: string } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -173,7 +176,7 @@ export default function TecnicosPage() {
                     const tjornadas = jornadas.filter(j => j.tecnicoId === t.id && !j.periodoPagoId);
                     const pendiente = tjornadas.reduce((s, j) => s + (j.totalJornada || 0), 0);
                     return (
-                      <div key={t.id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer" onClick={() => { setEditingTecnico(t); setShowTecnicoForm(true); }}>
+                      <div key={t.id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer" onClick={() => setFicha({ id: t.id, nombre: t.nombre })}>
                         <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm shrink-0">
                           {t.nombre.charAt(0).toUpperCase()}
                         </div>
@@ -226,7 +229,7 @@ export default function TecnicosPage() {
                               {t.nombre.charAt(0).toUpperCase()}
                             </div>
                             <div>
-                              <p className="font-medium">{t.nombre}</p>
+                              <button type="button" className="font-medium hover:underline text-left" onClick={() => setFicha({ id: t.id, nombre: t.nombre })}>{t.nombre}</button>
                               {t.codigo && <p className="text-xs text-muted-foreground">{t.codigo}</p>}
                             </div>
                           </div>
@@ -242,6 +245,9 @@ export default function TecnicosPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
+                          <Button variant="outline" size="sm" className="mr-1" onClick={() => setFicha({ id: t.id, nombre: t.nombre })}>
+                            Proyectos y recibos
+                          </Button>
                           <Button variant="ghost" size="sm" onClick={() => { setEditingTecnico(t); setShowTecnicoForm(true); }}>
                             Editar
                           </Button>
@@ -293,6 +299,7 @@ export default function TecnicosPage() {
       )}
 
       {/* Modals */}
+      {ficha && <FichaTecnico tecnicoId={ficha.id} nombre={ficha.nombre} onClose={() => setFicha(null)} />}
       {showTecnicoForm && (
         <TecnicoForm
           tecnico={editingTecnico}
