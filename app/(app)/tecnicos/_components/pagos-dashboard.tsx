@@ -369,6 +369,11 @@ export default function PagosDashboard({ tecnicos, jornadas, onRefresh }: Props)
       doc.text(`+ RD$ ${d.alimentacion.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
       offsetY += 6;
     }
+    if (d.otrosIngresos > 0) {
+      doc.text('Reposición de compras:', colL, sumY + offsetY);
+      doc.text(`+ RD$ ${d.otrosIngresos.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
+      offsetY += 6;
+    }
     if (d.bonificaciones > 0) {
       doc.text('Bonificaciones:', colL, sumY + offsetY);
       doc.text(`+ RD$ ${d.bonificaciones.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });

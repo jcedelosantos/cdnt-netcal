@@ -1,0 +1,262 @@
+'use client';
+
+// "Recibos de técnicos" del proyecto: días y tarifa de cada técnico, recibo para cada uno, enviarlo
+// por WhatsApp y ver quién aprobó el monto desde su celular. Usa el módulo de pagos de Técnicos.
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2 } from 'lucide-react';
+
+interface Tec { id: string; nombre: string; telefono: string | null; tarifaDiaria: number; asignado: boolean }
+interface ReciboFila {
+  reciboId: string | null; numero: string | null; aprobado: boolean; aprobadoEn: string | null; tecnicoId: string; nombre: string;
+  telefono: string | null; dias: number; tarifaDia: number; factor: number; factorMotivo: string | null; bruto: number; anticipos: number; neto: number; reposicion: number; notaReposicion: string | null;
+}
+interface Periodo {
+  id: string; nombre: string; estado: string; fechaInicio: string; fechaFin: string; fechaPago: string | null; totalNeto: number;
+  soloEsteProyecto: boolean; recibos: ReciboFila[];
+}
+interface Fila { tecnicoId: string; incluir: boolean; dias: string; tarifaDia: string; extra: string; reposicion: string; notaReposicion: string }
+
+const rd = (n: number) => `RD$ ${Math.round(n).toLocaleString('es-DO')}`;
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo' }).format(new Date());
+const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', timeZone: 'America/Santo_Domingo' });
+const FACTORES = [
+  { value: '1', label: 'Sin ajuste (×1)' },
+  { value: '1.25', label: '×1.25' },
+  { value: '1.5', label: '×1.5 (fuera de la ciudad / jornada extendida)' },
+  { value: '2', label: '×2' },
+];
+const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
+
+export default function RecibosTecnicos({ projectId }: { projectId: string }) {
+  const [datos, setDatos] = useState<{ tecnicos: Tec[]; periodos: Periodo[] } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [nuevo, setNuevo] = useState<{ fechaInicio: string; fechaFin: string; factor: string; factorMotivo: string; filas: Fila[] } | null>(null);
+  const [envio, setEnvio] = useState<{ tel: string; nombre: string; mensaje: string } | null>(null);
+  const [borrar, setBorrar] = useState<Periodo | null>(null);
+
+  const base = `/api/projects/${projectId}/recibos`;
+  const cargar = useCallback(async () => {
+    const res = await fetch(base);
+    if (res.ok) setDatos(await res.json());
+  }, [base]);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  const llamar = async (url: string, method: string, body?: any, ok?: string) => {
+    setOcupado(true);
+    try {
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(d?.error ?? 'No se pudo guardar'); return false; }
+      if (ok) toast.success(ok);
+      await cargar();
+      return true;
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (!datos) return null;
+
+  const abrirNuevo = () => setNuevo({
+    fechaInicio: hoy(), fechaFin: hoy(), factor: '1', factorMotivo: '',
+    filas: datos.tecnicos.map((t) => ({ tecnicoId: t.id, incluir: t.asignado, dias: '', tarifaDia: t.tarifaDiaria ? String(t.tarifaDiaria) : '', extra: '', reposicion: '', notaReposicion: '' })),
+  });
+
+  const totalFila = (f: Fila, factor: string) =>
+    (parseFloat(f.dias) || 0) * (parseFloat(f.tarifaDia) || 0) * (parseFloat(factor) || 1) + (parseFloat(f.extra) || 0) + (parseFloat(f.reposicion) || 0);
+
+  const crear = async () => {
+    if (!nuevo) return;
+    const tecnicos = nuevo.filas.filter((f) => f.incluir).map((f) => ({ tecnicoId: f.tecnicoId, dias: parseFloat(f.dias) || 0, tarifaDia: parseFloat(f.tarifaDia) || 0, extra: parseFloat(f.extra) || 0, reposicion: parseFloat(f.reposicion) || 0, notaReposicion: f.notaReposicion }));
+    const ok = await llamar(base, 'POST', { fechaInicio: nuevo.fechaInicio, fechaFin: nuevo.fechaFin, factor: nuevo.factor, factorMotivo: nuevo.factorMotivo, tecnicos }, 'Recibos creados');
+    if (ok) setNuevo(null);
+  };
+
+  const abrirEnvio = (p: Periodo, r: ReciboFila) => {
+    const url = `${window.location.origin}/tecnico/recibos${r.reciboId ? `#${r.reciboId}` : ''}`;
+    const mensaje = [
+      `Hola ${r.nombre.split(' ')[0]}, te comparto tu recibo de pago de ${p.nombre}:`,
+      `${r.dias.toLocaleString('es-DO')} ${r.dias === 1 ? 'día' : 'días'} a ${rd(r.tarifaDia)}${r.factor !== 1 ? ` ×${r.factor}` : ''}${r.reposicion > 0 ? ` + reposición de compras ${rd(r.reposicion)}` : ''}, total *${rd(r.neto)}*${p.estado === 'pagado' ? ' (pagado)' : ''}.`,
+      '',
+      'Revísalo y marca la casilla para aprobar el monto en NetPlanner (entras con tu celular y tu PIN):',
+      url,
+    ].join('\n');
+    const tel = String(r.telefono ?? '').replace(/\D/g, '');
+    setEnvio({ tel: tel.length === 10 ? `1${tel}` : tel, nombre: r.nombre, mensaje });
+  };
+
+  const totalNuevo = nuevo ? nuevo.filas.filter((f) => f.incluir).reduce((s, f) => s + totalFila(f, nuevo.factor), 0) : 0;
+
+  return (
+    <Card className="mb-6 scroll-mt-20" id="recibos-tecnicos">
+      <CardHeader className="space-y-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="font-display flex items-center gap-2"><Receipt className="w-5 h-5 text-primary" /> Recibos de técnicos</CardTitle>
+          <Button size="sm" onClick={abrirNuevo}><Plus className="w-4 h-4 mr-1" /> Nuevo recibo</Button>
+        </div>
+        <p className="text-sm text-muted-foreground">Cada técnico ve su recibo en el celular y marca la casilla para aprobar el monto. Aquí ves quién aprobó.</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {datos.periodos.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Todavía no hay recibos en este proyecto.</p>}
+        {datos.periodos.map((p) => {
+          const aprobados = p.recibos.filter((r) => r.aprobado).length;
+          return (
+            <section key={p.id} className="rounded-lg border">
+              <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold">{p.nombre}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {p.estado === 'pagado' ? `Pagado${p.fechaPago ? ` el ${fechaCorta(p.fechaPago)}` : ''}` : 'Por pagar'} · {aprobados} de {p.recibos.length} aprobados · Total {rd(p.totalNeto)}
+                  </p>
+                </div>
+                {p.soloEsteProyecto && (
+                  <div className="flex gap-2">
+                    {p.estado === 'pagado' ? (
+                      <Button size="sm" variant="outline" disabled={ocupado} onClick={() => llamar(`${base}/${p.id}`, 'PATCH', { pagado: false }, 'Marcado por pagar')}><Undo2 className="w-4 h-4 mr-1" /> Por pagar</Button>
+                    ) : (
+                      <>
+                        <Button size="sm" variant="outline" disabled={ocupado} onClick={() => llamar(`${base}/${p.id}`, 'PATCH', { pagado: true }, 'Marcado como pagado')}><Banknote className="w-4 h-4 mr-1" /> Marcar pagado</Button>
+                        <Button size="sm" variant="ghost" className="text-destructive" aria-label="Borrar recibos" onClick={() => setBorrar(p)}><Trash2 className="w-4 h-4" /></Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+              <ul className="divide-y">
+                {p.recibos.map((r) => (
+                  <li key={r.tecnicoId} className="flex items-center gap-3 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{r.nombre}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.dias.toLocaleString('es-DO')} {r.dias === 1 ? 'día' : 'días'} × {rd(r.tarifaDia)}{r.factor !== 1 ? ` × ${r.factor}` : ''}{r.reposicion > 0 ? ` + compras ${rd(r.reposicion)}` : ''}{r.anticipos > 0 ? ` − avances ${rd(r.anticipos)}` : ''}
+                      </p>
+                      {r.aprobado
+                        ? <p className="flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Aprobó el monto{r.aprobadoEn ? ` (${fechaCorta(r.aprobadoEn)})` : ''}</p>
+                        : <p className="flex items-center gap-1 text-xs text-amber-700"><Clock className="h-3 w-3" /> Falta su aprobación</p>}
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums">{rd(r.neto)}</span>
+                    <Button size="sm" variant="outline" onClick={() => abrirEnvio(p, r)}><Send className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Enviar</span></Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </CardContent>
+
+      {/* Nuevo recibo */}
+      <Dialog open={!!nuevo} onOpenChange={(o) => !o && setNuevo(null)}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Nuevo recibo de técnicos</DialogTitle>
+            <DialogDescription>Pon los días (puede ser 4.5) y la tarifa por día de cada uno. Se crea un recibo para cada técnico.</DialogDescription>
+          </DialogHeader>
+          {nuevo && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1"><span>Desde</span><Input type="date" value={nuevo.fechaInicio} onChange={(e) => setNuevo({ ...nuevo, fechaInicio: e.target.value })} /></label>
+                <label className="space-y-1"><span>Hasta</span><Input type="date" value={nuevo.fechaFin} onChange={(e) => setNuevo({ ...nuevo, fechaFin: e.target.value })} /></label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <span>Ajuste de la tarifa</span>
+                  <select className={selectCls} value={nuevo.factor} onChange={(e) => {
+                    const v = e.target.value;
+                    setNuevo({ ...nuevo, factor: v, factorMotivo: v === '1' ? '' : nuevo.factorMotivo || (v === '1.5' ? 'Fuera de la ciudad / jornada extendida' : '') });
+                  }}>
+                    {FACTORES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                  </select>
+                </label>
+                {nuevo.factor !== '1' && (
+                  <label className="space-y-1"><span>Motivo</span><Input value={nuevo.factorMotivo} onChange={(e) => setNuevo({ ...nuevo, factorMotivo: e.target.value })} /></label>
+                )}
+              </div>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 text-xs text-muted-foreground">
+                    <tr><th className="p-2 text-left">Técnico</th><th className="p-2 text-left w-20">Días</th><th className="p-2 text-left w-28">Tarifa/día</th><th className="p-2 text-left w-24">Bono</th><th className="p-2 text-left w-28" title="Lo que el técnico pagó de su bolsillo (materiales) y se le repone">Reposición compras</th><th className="p-2 text-right w-28">Total</th></tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {nuevo.filas.map((f, i) => {
+                      const t = datos.tecnicos.find((x) => x.id === f.tecnicoId);
+                      const set = (cambio: Partial<Fila>) => setNuevo({ ...nuevo, filas: nuevo.filas.map((x, j) => (j === i ? { ...x, ...cambio } : x)) });
+                      return (
+                        <tr key={f.tecnicoId} className={f.incluir ? '' : 'opacity-50'}>
+                          <td className="p-2">
+                            <label className="flex items-center gap-2">
+                              <input type="checkbox" className="h-4 w-4" checked={f.incluir} onChange={(e) => set({ incluir: e.target.checked })} />
+                              <span>{t?.nombre}</span>
+                            </label>
+                          </td>
+                          <td className="p-2"><Input inputMode="decimal" value={f.dias} disabled={!f.incluir} onChange={(e) => set({ dias: e.target.value.replace(',', '.') })} placeholder="4.5" aria-label={`Días de ${t?.nombre}`} /></td>
+                          <td className="p-2"><Input inputMode="numeric" value={f.tarifaDia} disabled={!f.incluir} onChange={(e) => set({ tarifaDia: e.target.value.replace(/[^\d.]/g, '') })} aria-label={`Tarifa de ${t?.nombre}`} /></td>
+                          <td className="p-2"><Input inputMode="numeric" value={f.extra} disabled={!f.incluir} onChange={(e) => set({ extra: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0" aria-label={`Bono de ${t?.nombre}`} /></td>
+                          <td className="p-2 space-y-1">
+                            <Input inputMode="numeric" value={f.reposicion} disabled={!f.incluir} onChange={(e) => set({ reposicion: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0" aria-label={`Reposición de compras de ${t?.nombre}`} />
+                            {(parseFloat(f.reposicion) || 0) > 0 && (
+                              <Input value={f.notaReposicion} onChange={(e) => set({ notaReposicion: e.target.value })} placeholder="Qué compró" aria-label={`Qué compró ${t?.nombre}`} />
+                            )}
+                          </td>
+                          <td className="p-2 text-right tabular-nums">{f.incluir ? rd(totalFila(f, nuevo.factor)) : '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted-foreground">Bono: pago adicional al salario. Reposición de compras: lo que el técnico pagó de su bolsillo (materiales) y se le devuelve; sale aparte en su recibo.</p>
+              <p className="text-right font-semibold">Total: {rd(totalNuevo)}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNuevo(null)}>Cancelar</Button>
+            <Button onClick={crear} disabled={ocupado || totalNuevo <= 0}>Crear recibos</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Enviar */}
+      <Dialog open={!!envio} onOpenChange={(o) => !o && setEnvio(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Enviar recibo a {envio?.nombre}</DialogTitle>
+            <DialogDescription>Lo ve en su celular, en "Mis recibos", y marca la casilla para aprobar el monto.</DialogDescription>
+          </DialogHeader>
+          {envio && <Textarea rows={8} value={envio.mensaje} onChange={(e) => setEnvio({ ...envio, mensaje: e.target.value })} />}
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={async () => {
+              try { await navigator.clipboard.writeText(envio?.mensaje ?? ''); toast.success('Mensaje copiado'); } catch { toast.error('No se pudo copiar'); }
+            }}><Copy className="w-4 h-4 mr-1" /> Copiar mensaje</Button>
+            {envio && (
+              <Button asChild>
+                <a href={`https://wa.me/${envio.tel}?text=${encodeURIComponent(envio.mensaje)}`} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="w-4 h-4 mr-1" /> Enviar por WhatsApp
+                </a>
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Borrar */}
+      <Dialog open={!!borrar} onOpenChange={(o) => !o && setBorrar(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>¿Borrar estos recibos?</DialogTitle>
+            <DialogDescription>Se borran los recibos de {borrar?.nombre} y sus jornadas. Los técnicos dejan de verlos.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBorrar(null)}>Cancelar</Button>
+            <Button variant="destructive" disabled={ocupado} onClick={async () => { if (borrar && await llamar(`${base}/${borrar.id}`, 'DELETE', undefined, 'Recibos borrados')) setBorrar(null); }}>Borrar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
