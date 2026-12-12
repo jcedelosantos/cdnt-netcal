@@ -16,7 +16,7 @@ interface Jornada {
 interface Recibo {
   id: string; numero: string; fechaEmision: string; confirmado: boolean; confirmadoEn: string | null; pagado: boolean; pagadoEn?: string | null;
   periodo: { nombre: string; fechaInicio: string; fechaFin: string; fechaPago: string | null; metodoPago: string | null } | null;
-  dias: number; jornadas: Jornada[]; reposicion: number; notaReposicion: string | null; bono: number; bruto: number; anticipos: number; descuentos: number; neto: number;
+  dias: number; jornadas: Jornada[]; reposicion: number; notaReposicion: string | null; bono: number; bonoConcepto?: string | null; concepto?: string | null; bruto: number; anticipos: number; descuentos: number; neto: number;
   empresa: { empresaNombre: string | null; empresaRNC: string | null; empresaTelefono: string | null } | null;
 }
 
@@ -114,8 +114,8 @@ export default function TecnicoRecibos() {
                   <div className="space-y-1">
                     {(r.reposicion > 0 || r.bono !== 0) && (
                       <>
-                        <div className="flex justify-between"><span className="text-muted-foreground">Salario ({dias(r.dias)})</span><span className="tabular-nums">{rd(r.bruto - r.reposicion - r.bono)}</span></div>
-                        {r.bono !== 0 && <div className="flex justify-between"><span className="text-muted-foreground">Ajuste</span><span className="tabular-nums">{r.bono > 0 ? '+' : '−'} {rd(Math.abs(r.bono))}</span></div>}
+                        <div className="flex justify-between"><span className="text-muted-foreground">{r.concepto ?? 'Salario'} ({dias(r.dias)})</span><span className="tabular-nums">{rd(r.bruto - r.reposicion - r.bono)}</span></div>
+                        {r.bono !== 0 && <div className="flex justify-between"><span className="text-muted-foreground">{r.bonoConcepto ?? 'Ajuste'}</span><span className="tabular-nums">{r.bono > 0 ? '+' : '−'} {rd(Math.abs(r.bono))}</span></div>}
                         {r.reposicion > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">{r.notaReposicion ?? 'Reposición de compras'}</span><span className="shrink-0 tabular-nums">+ {rd(r.reposicion)}</span></div>}
                       </>
                     )}

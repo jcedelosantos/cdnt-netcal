@@ -14,7 +14,7 @@ import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, 
 interface Tec { id: string; nombre: string; telefono: string | null; tarifaDiaria: number; asignado: boolean }
 interface ReciboFila {
   reciboId: string | null; numero: string | null; aprobado: boolean; aprobadoEn: string | null; tecnicoId: string; nombre: string;
-  telefono: string | null; dias: number; tarifaDia: number; factor: number; factorMotivo: string | null; bruto: number; anticipos: number; neto: number; reposicion: number; notaReposicion: string | null; bono: number;
+  telefono: string | null; dias: number; tarifaDia: number; factor: number; factorMotivo: string | null; bruto: number; anticipos: number; neto: number; reposicion: number; notaReposicion: string | null; bono: number; bonoConcepto: string | null; concepto: string | null;
   pagado: boolean; pagadoEn: string | null; metodoPago: string | null; referencia: string | null; tieneComprobante: boolean;
 }
 interface Periodo {
@@ -44,7 +44,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
   const [envio, setEnvio] = useState<{ tel: string; nombre: string; mensaje: string } | null>(null);
   const [borrar, setBorrar] = useState<Periodo | null>(null);
   // Ajustar el total de un técnico (ej. llevarlo a RD$8,000): guarda la diferencia como ajuste.
-  const [ajuste, setAjuste] = useState<{ p: Periodo; r: ReciboFila; total: string; tarifa: string } | null>(null);
+  const [ajuste, setAjuste] = useState<{ p: Periodo; r: ReciboFila; total: string; tarifa: string; concepto: string; bonoConcepto: string } | null>(null);
   // Registrar el pago de un técnico, con el comprobante (foto o PDF de la transferencia).
   const [pago, setPago] = useState<{ p: Periodo; r: ReciboFila; fecha: string; metodoPago: string; referencia: string; archivo: File | null } | null>(null);
   const [deshacer, setDeshacer] = useState<{ p: Periodo; r: ReciboFila } | null>(null);
@@ -120,8 +120,8 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
       `• Días trabajados: ${dias}, ${rango}.`,
       `• Tarifa base: ${rd(r.tarifaDia)} por día.`,
       ...(r.factor !== 1 ? [`• Ajuste ×${r.factor}${r.factorMotivo ? ` por ${r.factorMotivo.toLowerCase()}` : ''}: ${rd(r.tarifaDia * r.factor)} por día.`] : []),
-      `• Salario: ${rd(salario)}.`,
-      ...(r.bono !== 0 ? [`• Ajuste: ${r.bono > 0 ? '+' : '−'}${rd(Math.abs(r.bono))}.`] : []),
+      `• ${r.concepto ?? 'Salario'}: ${rd(salario)}.`,
+      ...(r.bono !== 0 ? [`• ${r.bonoConcepto ?? 'Ajuste'}: ${r.bono > 0 ? '+' : '−'}${rd(Math.abs(r.bono))}.`] : []),
       ...(r.reposicion > 0 ? [`• ${r.notaReposicion ?? 'Reposición de compras'}: ${rd(r.reposicion)}.`] : []),
       ...(r.anticipos > 0 ? [`• Avances ya recibidos: −${rd(r.anticipos)}.`] : []),
       `*Total ${p.estado === 'pagado' ? 'pagado' : 'a recibir'}: ${rd(r.neto)}*`,
@@ -199,7 +199,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{r.nombre}</p>
                       <p className="text-xs text-muted-foreground">
-                        {r.dias.toLocaleString('es-DO')} {r.dias === 1 ? 'día' : 'días'} × {rd(r.tarifaDia)}{r.factor !== 1 ? ` × ${r.factor}` : ''}{r.bono !== 0 ? ` ${r.bono > 0 ? '+' : '−'} ajuste ${rd(Math.abs(r.bono))}` : ''}{r.reposicion > 0 ? ` + compras ${rd(r.reposicion)}` : ''}{r.anticipos > 0 ? ` − avances ${rd(r.anticipos)}` : ''}
+                        {r.concepto ? `${r.concepto}: ` : ''}{r.dias.toLocaleString('es-DO')} {r.dias === 1 ? 'día' : 'días'} × {rd(r.tarifaDia)}{r.factor !== 1 ? ` × ${r.factor}` : ''}{r.bono !== 0 ? ` ${r.bono > 0 ? '+' : '−'} ${(r.bonoConcepto ?? 'ajuste').toLowerCase()} ${rd(Math.abs(r.bono))}` : ''}{r.reposicion > 0 ? ` + compras ${rd(r.reposicion)}` : ''}{r.anticipos > 0 ? ` − avances ${rd(r.anticipos)}` : ''}
                       </p>
                       {r.aprobado
                         ? <p className="flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Aprobó el monto{r.aprobadoEn ? ` (${fechaCorta(r.aprobadoEn)})` : ''}</p>
@@ -224,7 +224,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                       </Button>
                     )}
                     {!r.pagado && p.soloEsteProyecto && (
-                      <Button size="sm" variant="ghost" onClick={() => setAjuste({ p, r, total: String(Math.round(r.neto)), tarifa: String(r.tarifaDia) })} aria-label={`Ajustar el total de ${r.nombre}`}>
+                      <Button size="sm" variant="ghost" onClick={() => setAjuste({ p, r, total: String(Math.round(r.neto)), tarifa: String(r.tarifaDia), concepto: r.concepto ?? '', bonoConcepto: r.bonoConcepto ?? '' })} aria-label={`Ajustar el total de ${r.nombre}`}>
                         <SlidersHorizontal className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Ajustar</span>
                       </Button>
                     )}
@@ -347,6 +347,10 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
             return (
               <div className="space-y-2 text-sm">
                 <label className="block space-y-1">
+                  <span>Trabajo realizado (opcional)</span>
+                  <Input value={ajuste.concepto} onChange={(e) => setAjuste({ ...ajuste, concepto: e.target.value })} placeholder="Ej. Instalación de extractor" />
+                </label>
+                <label className="block space-y-1">
                   <span>Tarifa por día (RD$)</span>
                   <Input inputMode="numeric" value={ajuste.tarifa} onChange={(e) => setAjuste({ ...ajuste, tarifa: e.target.value.replace(/[^\d.]/g, '') })} />
                 </label>
@@ -356,6 +360,12 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                   <Input inputMode="numeric" value={ajuste.total} onChange={(e) => setAjuste({ ...ajuste, total: e.target.value.replace(/[^\d.]/g, '') })} autoFocus />
                 </label>
                 <p className="text-muted-foreground">Sin ajuste: {rd(sinAjuste)} · Ajuste: {bono >= 0 ? '+' : '−'}{rd(Math.abs(bono))}</p>
+                {Math.abs(bono) >= 0.5 && (
+                  <label className="block space-y-1">
+                    <span>¿Qué es el ajuste? (opcional)</span>
+                    <Input value={ajuste.bonoConcepto} onChange={(e) => setAjuste({ ...ajuste, bonoConcepto: e.target.value })} placeholder="Ej. Servicios logísticos (mensajería)" />
+                  </label>
+                )}
               </div>
             );
           })()}
@@ -365,7 +375,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
               if (!ajuste) return;
               const bono = (parseFloat(ajuste.total) || 0) - sinAjusteDe(ajuste);
               const tarifa = parseFloat(ajuste.tarifa) || 0;
-              const cuerpo = { tecnicoId: ajuste.r.tecnicoId, bono, ...(tarifa > 0 && tarifa !== ajuste.r.tarifaDia ? { tarifaDia: tarifa } : {}) };
+              const cuerpo = { tecnicoId: ajuste.r.tecnicoId, bono, concepto: ajuste.concepto, bonoConcepto: ajuste.bonoConcepto, ...(tarifa > 0 && tarifa !== ajuste.r.tarifaDia ? { tarifaDia: tarifa } : {}) };
               if (await llamar(`${base}/${ajuste.p.id}`, 'PATCH', { ajuste: cuerpo }, 'Recibo ajustado')) setAjuste(null);
             }}>Guardar</Button>
           </DialogFooter>

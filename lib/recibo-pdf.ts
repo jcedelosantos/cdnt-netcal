@@ -136,7 +136,9 @@ export async function generarReciboTecnicoPDF({ empresa, tec, p, d, jornadasTec 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(80);
     // La reposición de compras se muestra aparte del salario.
     // Salario aparte de la reposición de compras y de las bonificaciones/ajustes (cada uno en su línea).
-    doc.text('Salario:', colL, sumY);
+    // Concepto del trabajo (lo que hizo en esos días), si se puso.
+    const concepto = String(jornadasTec.find((j: any) => j.actividades)?.actividades ?? '').slice(0, 40);
+    doc.text(concepto ? `${concepto}:` : 'Salario:', colL, sumY);
     doc.text(`RD$ ${((d.pagoBruto || 0) - (d.otrosIngresos || 0) - (d.bonificaciones || 0) - (d.viaticos || 0) - (d.transporte || 0) - (d.alimentacion || 0)).toLocaleString()}`, pageW - 14, sumY, { align: 'right' });
     let offsetY = 6;
     if (d.viaticos > 0) {
@@ -159,9 +161,9 @@ export async function generarReciboTecnicoPDF({ empresa, tec, p, d, jornadasTec 
       doc.text(`+ RD$ ${d.otrosIngresos.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
       offsetY += 6;
     }
-    if (d.bonificaciones > 0) {
-      doc.text('Bonificación / ajuste:', colL, sumY + offsetY);
-      doc.text(`+ RD$ ${d.bonificaciones.toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
+    if (d.bonificaciones) {
+      doc.text(`${String(d.bonoConcepto || 'Bonificación / ajuste').slice(0, 40)}:`, colL, sumY + offsetY);
+      doc.text(`${d.bonificaciones > 0 ? '+' : '-'} RD$ ${Math.abs(d.bonificaciones).toLocaleString()}`, pageW - 14, sumY + offsetY, { align: 'right' });
       offsetY += 6;
     }
     if (d.anticipos > 0) {
