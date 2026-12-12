@@ -9,12 +9,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2, FileText } from 'lucide-react';
+import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2, FileText, SlidersHorizontal, Paperclip } from 'lucide-react';
 
 interface Tec { id: string; nombre: string; telefono: string | null; tarifaDiaria: number; asignado: boolean }
 interface ReciboFila {
   reciboId: string | null; numero: string | null; aprobado: boolean; aprobadoEn: string | null; tecnicoId: string; nombre: string;
-  telefono: string | null; dias: number; tarifaDia: number; factor: number; factorMotivo: string | null; bruto: number; anticipos: number; neto: number; reposicion: number; notaReposicion: string | null;
+  telefono: string | null; dias: number; tarifaDia: number; factor: number; factorMotivo: string | null; bruto: number; anticipos: number; neto: number; reposicion: number; notaReposicion: string | null; bono: number;
+  pagado: boolean; pagadoEn: string | null; metodoPago: string | null; referencia: string | null; tieneComprobante: boolean;
 }
 interface Periodo {
   id: string; nombre: string; estado: string; fechaInicio: string; fechaFin: string; fechaPago: string | null; totalNeto: number;
@@ -39,6 +40,11 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
   const [nuevo, setNuevo] = useState<{ fechaInicio: string; fechaFin: string; factor: string; factorMotivo: string; filas: Fila[] } | null>(null);
   const [envio, setEnvio] = useState<{ tel: string; nombre: string; mensaje: string } | null>(null);
   const [borrar, setBorrar] = useState<Periodo | null>(null);
+  // Ajustar el total de un técnico (ej. llevarlo a RD$8,000): guarda la diferencia como ajuste.
+  const [ajuste, setAjuste] = useState<{ p: Periodo; r: ReciboFila; total: string } | null>(null);
+  // Registrar el pago de un técnico, con el comprobante (foto o PDF de la transferencia).
+  const [pago, setPago] = useState<{ p: Periodo; r: ReciboFila; fecha: string; metodoPago: string; referencia: string; archivo: File | null } | null>(null);
+  const [deshacer, setDeshacer] = useState<{ p: Periodo; r: ReciboFila } | null>(null);
 
   const base = `/api/projects/${projectId}/recibos`;
   const cargar = useCallback(async () => {
@@ -56,6 +62,24 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
       if (ok) toast.success(ok);
       await cargar();
       return true;
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const guardarPago = async () => {
+    if (!pago) return;
+    const f = new FormData();
+    f.set('tecnicoId', pago.r.tecnicoId); f.set('fecha', pago.fecha); f.set('metodoPago', pago.metodoPago); f.set('referencia', pago.referencia);
+    if (pago.archivo) f.set('archivo', pago.archivo);
+    setOcupado(true);
+    try {
+      const res = await fetch(`${base}/${pago.p.id}/pago`, { method: 'POST', body: f });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { toast.error(d?.error ?? 'No se pudo guardar'); return; }
+      toast.success(`Pago de ${pago.r.nombre} registrado`);
+      setPago(null);
+      await cargar();
     } finally {
       setOcupado(false);
     }
@@ -80,11 +104,26 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
 
   const abrirEnvio = (p: Periodo, r: ReciboFila) => {
     const url = `${window.location.origin}/tecnico/recibos${r.reciboId ? `#${r.reciboId}` : ''}`;
+    // Mensaje de solo texto con todo lo que se tomó en cuenta (para WhatsApp o copiar).
+    const salario = r.neto + r.anticipos - r.reposicion - r.bono;
+    const rango = (() => {
+      const f = (iso: string) => new Date(iso).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      return p.fechaInicio.slice(0, 10) === p.fechaFin.slice(0, 10) ? f(p.fechaInicio) : `del ${f(p.fechaInicio)} al ${f(p.fechaFin)}`;
+    })();
+    const dias = `${r.dias.toLocaleString('es-DO')} ${r.dias === 1 ? 'día' : 'días'}${r.dias % 1 ? ' (incluye medio día)' : ''}`;
     const mensaje = [
-      `Hola ${r.nombre.split(' ')[0]}, te comparto tu recibo de pago de ${p.nombre}:`,
-      `${r.dias.toLocaleString('es-DO')} ${r.dias === 1 ? 'día' : 'días'} a ${rd(r.tarifaDia)}${r.factor !== 1 ? ` ×${r.factor}` : ''}${r.reposicion > 0 ? ` + reposición de compras ${rd(r.reposicion)}` : ''}, total *${rd(r.neto)}*${p.estado === 'pagado' ? ' (pagado)' : ''}.`,
+      `Hola ${r.nombre.split(' ')[0]}, este es tu recibo de pago de *${p.nombre}*:`,
       '',
-      'Revísalo y marca la casilla para aprobar el monto en NetPlanner (entras con tu celular y tu PIN):',
+      `• Días trabajados: ${dias}, ${rango}.`,
+      `• Tarifa base: ${rd(r.tarifaDia)} por día.`,
+      ...(r.factor !== 1 ? [`• Ajuste ×${r.factor}${r.factorMotivo ? ` por ${r.factorMotivo.toLowerCase()}` : ''}: ${rd(r.tarifaDia * r.factor)} por día.`] : []),
+      `• Salario: ${rd(salario)}.`,
+      ...(r.bono !== 0 ? [`• Ajuste: ${r.bono > 0 ? '+' : '−'}${rd(Math.abs(r.bono))}.`] : []),
+      ...(r.reposicion > 0 ? [`• ${r.notaReposicion ?? 'Reposición de compras'}: ${rd(r.reposicion)}.`] : []),
+      ...(r.anticipos > 0 ? [`• Avances ya recibidos: −${rd(r.anticipos)}.`] : []),
+      `*Total ${p.estado === 'pagado' ? 'pagado' : 'a recibir'}: ${rd(r.neto)}*`,
+      '',
+      'Revísalo y marca la casilla para aprobar el monto (entras con tu celular y tu PIN):',
       url,
     ].join('\n');
     const tel = String(r.telefono ?? '').replace(/\D/g, '');
@@ -128,13 +167,14 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
         {datos.periodos.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Todavía no hay recibos en este proyecto.</p>}
         {datos.periodos.map((p) => {
           const aprobados = p.recibos.filter((r) => r.aprobado).length;
+          const pagados = p.recibos.filter((r) => r.pagado).length;
           return (
             <section key={p.id} className="rounded-lg border">
               <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-semibold">{p.nombre}</p>
                   <p className="text-xs text-muted-foreground">
-                    {p.estado === 'pagado' ? `Pagado${p.fechaPago ? ` el ${fechaCorta(p.fechaPago)}` : ''}` : 'Por pagar'} · {aprobados} de {p.recibos.length} aprobados · Total {rd(p.totalNeto)}
+                    {p.estado === 'pagado' ? `Pagado${p.fechaPago ? ` el ${fechaCorta(p.fechaPago)}` : ''}` : pagados > 0 ? `${pagados} de ${p.recibos.length} pagados` : 'Por pagar'} · {aprobados} de {p.recibos.length} aprobados · Total {rd(p.totalNeto)}
                   </p>
                 </div>
                 {p.soloEsteProyecto && (
@@ -143,7 +183,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                       <Button size="sm" variant="outline" disabled={ocupado} onClick={() => llamar(`${base}/${p.id}`, 'PATCH', { pagado: false }, 'Marcado por pagar')}><Undo2 className="w-4 h-4 mr-1" /> Por pagar</Button>
                     ) : (
                       <>
-                        <Button size="sm" variant="outline" disabled={ocupado} onClick={() => llamar(`${base}/${p.id}`, 'PATCH', { pagado: true }, 'Marcado como pagado')}><Banknote className="w-4 h-4 mr-1" /> Marcar pagado</Button>
+                        <Button size="sm" variant="outline" disabled={ocupado} onClick={() => llamar(`${base}/${p.id}`, 'PATCH', { pagado: true }, 'Marcado como pagado')}><Banknote className="w-4 h-4 mr-1" /> Todos pagados</Button>
                         <Button size="sm" variant="ghost" className="text-destructive" aria-label="Borrar recibos" onClick={() => setBorrar(p)}><Trash2 className="w-4 h-4" /></Button>
                       </>
                     )}
@@ -156,13 +196,35 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{r.nombre}</p>
                       <p className="text-xs text-muted-foreground">
-                        {r.dias.toLocaleString('es-DO')} {r.dias === 1 ? 'día' : 'días'} × {rd(r.tarifaDia)}{r.factor !== 1 ? ` × ${r.factor}` : ''}{r.reposicion > 0 ? ` + compras ${rd(r.reposicion)}` : ''}{r.anticipos > 0 ? ` − avances ${rd(r.anticipos)}` : ''}
+                        {r.dias.toLocaleString('es-DO')} {r.dias === 1 ? 'día' : 'días'} × {rd(r.tarifaDia)}{r.factor !== 1 ? ` × ${r.factor}` : ''}{r.bono !== 0 ? ` ${r.bono > 0 ? '+' : '−'} ajuste ${rd(Math.abs(r.bono))}` : ''}{r.reposicion > 0 ? ` + compras ${rd(r.reposicion)}` : ''}{r.anticipos > 0 ? ` − avances ${rd(r.anticipos)}` : ''}
                       </p>
                       {r.aprobado
                         ? <p className="flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Aprobó el monto{r.aprobadoEn ? ` (${fechaCorta(r.aprobadoEn)})` : ''}</p>
                         : <p className="flex items-center gap-1 text-xs text-amber-700"><Clock className="h-3 w-3" /> Falta su aprobación</p>}
+                      {r.pagado && (
+                        <p className="flex flex-wrap items-center gap-x-2 text-xs font-medium text-emerald-700">
+                          <span className="flex items-center gap-1"><Banknote className="h-3 w-3" /> Pagado{r.pagadoEn ? ` el ${fechaCorta(r.pagadoEn)}` : ''}{r.metodoPago ? ` · ${r.metodoPago}` : ''}{r.referencia ? ` · ${r.referencia}` : ''}</span>
+                          {r.tieneComprobante && (
+                            <a className="flex items-center gap-1 underline" href={`${base}/${p.id}/pago?tecnicoId=${r.tecnicoId}`} target="_blank" rel="noopener noreferrer"><Paperclip className="h-3 w-3" /> Ver comprobante</a>
+                          )}
+                          {p.soloEsteProyecto && (
+                            <button type="button" className="text-muted-foreground underline" onClick={() => setDeshacer({ p, r })}>Deshacer</button>
+                          )}
+                        </p>
+                      )}
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums">{rd(r.neto)}</span>
+                    {!r.pagado && p.soloEsteProyecto && (
+                      <Button size="sm" variant="outline" className="border-emerald-600 text-emerald-700" aria-label={`Registrar el pago de ${r.nombre}`}
+                        onClick={() => setPago({ p, r, fecha: hoy(), metodoPago: 'Transferencia', referencia: '', archivo: null })}>
+                        <Banknote className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Registrar pago</span>
+                      </Button>
+                    )}
+                    {!r.pagado && p.soloEsteProyecto && (
+                      <Button size="sm" variant="ghost" onClick={() => setAjuste({ p, r, total: String(Math.round(r.neto)) })} aria-label={`Ajustar el total de ${r.nombre}`}>
+                        <SlidersHorizontal className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Ajustar</span>
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => descargarPDF(p, r)} aria-label={`PDF del recibo de ${r.nombre}`}><FileText className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">PDF</span></Button>
                     <Button size="sm" variant="outline" onClick={() => abrirEnvio(p, r)}><Send className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Enviar</span></Button>
                   </li>
@@ -263,6 +325,87 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
                 </a>
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Ajustar total */}
+      <Dialog open={!!ajuste} onOpenChange={(o) => !o && setAjuste(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Ajustar el recibo de {ajuste?.r.nombre}</DialogTitle>
+            <DialogDescription>
+              Pon el total que va a recibir. La diferencia sale en su recibo como "Ajuste" y tendrá que aprobar el monto de nuevo.
+            </DialogDescription>
+          </DialogHeader>
+          {ajuste && (() => {
+            const sinAjuste = ajuste.r.neto - ajuste.r.bono;
+            const bono = (parseFloat(ajuste.total) || 0) - sinAjuste;
+            return (
+              <div className="space-y-2 text-sm">
+                <label className="block space-y-1">
+                  <span>Total a recibir (RD$)</span>
+                  <Input inputMode="numeric" value={ajuste.total} onChange={(e) => setAjuste({ ...ajuste, total: e.target.value.replace(/[^\d.]/g, '') })} autoFocus />
+                </label>
+                <p className="text-muted-foreground">Sin ajuste: {rd(sinAjuste)} · Ajuste: {bono >= 0 ? '+' : '−'}{rd(Math.abs(bono))}</p>
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAjuste(null)}>Cancelar</Button>
+            <Button disabled={ocupado || !ajuste || !(parseFloat(ajuste.total) >= 0)} onClick={async () => {
+              if (!ajuste) return;
+              const bono = (parseFloat(ajuste.total) || 0) - (ajuste.r.neto - ajuste.r.bono);
+              if (await llamar(`${base}/${ajuste.p.id}`, 'PATCH', { ajuste: { tecnicoId: ajuste.r.tecnicoId, bono } }, 'Recibo ajustado')) setAjuste(null);
+            }}>Guardar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Registrar pago de un técnico */}
+      <Dialog open={!!pago} onOpenChange={(o) => !o && setPago(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Pago de {pago?.r.nombre}</DialogTitle>
+            <DialogDescription>Marca su recibo como pagado ({pago ? rd(pago.r.neto) : ''}). Puedes subir la foto o el PDF de la transferencia.</DialogDescription>
+          </DialogHeader>
+          {pago && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1"><span>Fecha</span><Input type="date" value={pago.fecha} onChange={(e) => setPago({ ...pago, fecha: e.target.value })} /></label>
+                <label className="space-y-1">
+                  <span>Forma de pago</span>
+                  <select className={selectCls} value={pago.metodoPago} onChange={(e) => setPago({ ...pago, metodoPago: e.target.value })}>
+                    {['Transferencia', 'Efectivo', 'Cheque', 'Otro'].map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="block space-y-1"><span>Referencia (opcional)</span><Input value={pago.referencia} onChange={(e) => setPago({ ...pago, referencia: e.target.value })} placeholder="No. de transferencia" /></label>
+              <label className="block space-y-1">
+                <span>Comprobante (opcional)</span>
+                <Input type="file" accept="image/*,application/pdf" onChange={(e) => setPago({ ...pago, archivo: e.target.files?.[0] ?? null })} />
+              </label>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPago(null)}>Cancelar</Button>
+            <Button disabled={ocupado} onClick={guardarPago}><Banknote className="w-4 h-4 mr-1" /> Marcar pagado</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Deshacer pago */}
+      <Dialog open={!!deshacer} onOpenChange={(o) => !o && setDeshacer(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>¿Deshacer el pago de {deshacer?.r.nombre}?</DialogTitle>
+            <DialogDescription>Vuelve a "Por pagar" y se quita el comprobante.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeshacer(null)}>Cancelar</Button>
+            <Button variant="destructive" disabled={ocupado} onClick={async () => {
+              if (deshacer && await llamar(`${base}/${deshacer.p.id}/pago?tecnicoId=${deshacer.r.tecnicoId}`, 'DELETE', undefined, 'Pago deshecho')) setDeshacer(null);
+            }}>Deshacer</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

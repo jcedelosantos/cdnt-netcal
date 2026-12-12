@@ -41,7 +41,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
           reciboId: r?.id ?? null, numero: r?.numero ?? null, aprobado: r?.estado === 'firmado', aprobadoEn: r?.firmadoEn ?? null,
           tecnicoId: det.tecnicoId, nombre: t?.nombre ?? 'Técnico', telefono: t?.telefono ?? null,
           dias: diasDe(js) || det.diasTrabajados, tarifaDia: js[0]?.tarifaDia ?? 0, factor: js[0]?.factor ?? 1, factorMotivo: js[0]?.factorMotivo ?? null,
-          bruto: det.pagoBruto, anticipos: det.anticipos, neto: det.pagoNeto, reposicion: det.otrosIngresos, notaReposicion: det.notas,
+          bruto: det.pagoBruto, anticipos: det.anticipos, neto: det.pagoNeto, reposicion: det.otrosIngresos, notaReposicion: det.notas, bono: det.bonificaciones,
+          pagado: det.estado === 'pagado' || p.estado === 'pagado', pagadoEn: det.fechaPago ?? (p.estado === 'pagado' ? p.fechaPago : null),
+          metodoPago: det.metodoPago, referencia: det.referencia, tieneComprobante: !!det.comprobanteTipo,
         };
       }),
     })),

@@ -14,9 +14,9 @@ interface Jornada {
   totalJornada: number; actividades: string | null; proyecto: string | null;
 }
 interface Recibo {
-  id: string; numero: string; fechaEmision: string; confirmado: boolean; confirmadoEn: string | null; pagado: boolean;
+  id: string; numero: string; fechaEmision: string; confirmado: boolean; confirmadoEn: string | null; pagado: boolean; pagadoEn?: string | null;
   periodo: { nombre: string; fechaInicio: string; fechaFin: string; fechaPago: string | null; metodoPago: string | null } | null;
-  dias: number; jornadas: Jornada[]; reposicion: number; notaReposicion: string | null; bruto: number; anticipos: number; descuentos: number; neto: number;
+  dias: number; jornadas: Jornada[]; reposicion: number; notaReposicion: string | null; bono: number; bruto: number; anticipos: number; descuentos: number; neto: number;
   empresa: { empresaNombre: string | null; empresaRNC: string | null; empresaTelefono: string | null } | null;
 }
 
@@ -112,20 +112,21 @@ export default function TecnicoRecibos() {
                     })}
                   </ul>
                   <div className="space-y-1">
-                    {r.reposicion > 0 && (
+                    {(r.reposicion > 0 || r.bono !== 0) && (
                       <>
-                        <div className="flex justify-between"><span className="text-muted-foreground">Salario ({dias(r.dias)})</span><span className="tabular-nums">{rd(r.bruto - r.reposicion)}</span></div>
-                        <div className="flex justify-between gap-3"><span className="text-muted-foreground">{r.notaReposicion ?? 'Reposición de compras'}</span><span className="shrink-0 tabular-nums">+ {rd(r.reposicion)}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Salario ({dias(r.dias)})</span><span className="tabular-nums">{rd(r.bruto - r.reposicion - r.bono)}</span></div>
+                        {r.bono !== 0 && <div className="flex justify-between"><span className="text-muted-foreground">Ajuste</span><span className="tabular-nums">{r.bono > 0 ? '+' : '−'} {rd(Math.abs(r.bono))}</span></div>}
+                        {r.reposicion > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">{r.notaReposicion ?? 'Reposición de compras'}</span><span className="shrink-0 tabular-nums">+ {rd(r.reposicion)}</span></div>}
                       </>
                     )}
-                    <div className="flex justify-between"><span className="text-muted-foreground">Total{r.reposicion > 0 ? '' : ` (${dias(r.dias)})`}</span><span className="tabular-nums">{rd(r.bruto)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Total{r.reposicion > 0 || r.bono !== 0 ? '' : ` (${dias(r.dias)})`}</span><span className="tabular-nums">{rd(r.bruto)}</span></div>
                     {r.anticipos > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Avances ya recibidos</span><span className="tabular-nums">- {rd(r.anticipos)}</span></div>}
                     {r.descuentos > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Descuentos</span><span className="tabular-nums">- {rd(r.descuentos)}</span></div>}
                     <div className="flex justify-between rounded-lg bg-primary px-3 py-2 text-base font-bold text-primary-foreground">
                       <span>{r.pagado ? 'Pagado' : 'A recibir'}</span><span className="tabular-nums">{rd(r.neto)}</span>
                     </div>
-                    {r.pagado && r.periodo?.fechaPago && (
-                      <p className="text-xs text-muted-foreground">Pagado el {fecha(r.periodo.fechaPago)}{r.periodo.metodoPago ? ` · ${r.periodo.metodoPago}` : ''}</p>
+                    {r.pagado && (r.pagadoEn || r.periodo?.fechaPago) && (
+                      <p className="text-xs text-muted-foreground">Pagado el {fecha((r.pagadoEn || r.periodo?.fechaPago) as string)}</p>
                     )}
                   </div>
                   {r.confirmado ? (
