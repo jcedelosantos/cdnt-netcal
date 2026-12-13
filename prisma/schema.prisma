@@ -152,6 +152,7 @@ model EnvioCotizacion {
   adjuntos         String // nombres de archivo separados por " | "
   numeroCotizacion String?
   totalCents       Int?
+  tipo             String           @default("cotizacion") // cotizacion | reporte
   estado           String // "enviado" | "error"
   error            String?
   proveedorId      String? // id del correo en Resend
@@ -175,6 +176,7 @@ model ProjectArchivo {
   nota      String? // ej. "Enviada a Arconcept por WhatsApp"
   enviadoEn DateTime? // cuándo se le mandó al cliente, si se sabe
   envioId   String? // con valor, es un adjunto de ese envío por correo
+  categoria String   @default("propuesta") // propuesta | reporte (reporte de entrega)
   subidoPor String?
   createdAt DateTime         @default(now())
   project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)

@@ -22,8 +22,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       where: { id, userId },
       include: {
         puntos: true, materiales: true, pagos: { orderBy: { fecha: 'asc' } },
-        envios: { orderBy: { createdAt: 'desc' }, take: 50 },
-        archivos: { select: ARCHIVO_SIN_CONTENIDO, orderBy: [{ enviadoEn: 'desc' }, { createdAt: 'desc' }] },
+        envios: { where: { tipo: 'cotizacion' }, orderBy: { createdAt: 'desc' }, take: 50 },
+        archivos: { where: { categoria: 'propuesta' }, select: ARCHIVO_SIN_CONTENIDO, orderBy: [{ enviadoEn: 'desc' }, { createdAt: 'desc' }] },
         inventoryClient: { select: { email: true } },
       },
     }));

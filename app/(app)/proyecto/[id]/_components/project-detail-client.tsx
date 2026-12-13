@@ -28,6 +28,7 @@ import { lineasCotizacion } from '@/lib/cotizacion-lineas';
 import AvanceObra from './avance-obra';
 import RevisionFaltantes from './revision-faltantes';
 import AtajosObra from './atajos-obra';
+import ReportesEntrega from './reportes-entrega';
 
 const CATEGORIA_ICONS: Record<string, any> = {
   'Cableado Estructurado': Cable,
@@ -1680,6 +1681,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
           </CardContent>
         </Card>
       </FadeIn>
+
+      {/* Reporte final del trabajo, aparte de las propuestas */}
+      <ReportesEntrega projectId={projectId} />
 
       {/* Historial de envíos por correo */}
       {(project?.envios ?? []).length > 0 && (
