@@ -109,8 +109,9 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       resolvedClientId = ic.id;
       if (!projectData.cliente) projectData.cliente = ic.nombre;
     } else if (resolvedClientId) {
-      const ic = await prisma.inventoryClient.findUnique({ where: { id: resolvedClientId } });
-      if (ic && !projectData.cliente) projectData.cliente = ic.nombre;
+      const ic = await prisma.inventoryClient.findFirst({ where: { id: resolvedClientId, userId } });
+      if (!ic) resolvedClientId = undefined; // ficha de otro usuario o borrada: no se enlaza
+      else if (!projectData.cliente) projectData.cliente = ic.nombre;
     }
 
     // Update project

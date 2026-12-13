@@ -32,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   ]);
   return NextResponse.json({
     proyecto: { nombre: x.p.nombre, cliente: x.p.cliente },
-    paraSugerido: ultimo?.para ?? x.p.inventoryClient?.email ?? '',
+    paraSugerido: x.p.inventoryClient?.email || ultimo?.para || '',
     archivos: archivos.map(archivoJson),
     envios: envios.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
   });
