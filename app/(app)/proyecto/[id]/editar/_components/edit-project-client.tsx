@@ -39,6 +39,11 @@ export default function EditProjectClient({ projectId }: { projectId: string }) 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<any>(null);
+  // Fichas de clientes (sección Clientes): de ahí salen el contacto y el correo al enviar.
+  const [clientes, setClientes] = useState<{ id: string; nombre: string; email: string | null }[]>([]);
+  useEffect(() => {
+    fetch('/api/inventario/clientes').then((r) => (r.ok ? r.json() : [])).then((d) => setClientes(Array.isArray(d) ? d : [])).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -50,6 +55,7 @@ export default function EditProjectClient({ projectId }: { projectId: string }) 
           setForm({
             nombre: p?.nombre ?? '',
             cliente: p?.cliente ?? '',
+            inventoryClientId: p?.inventoryClientId ?? null,
             clienteRNC: p?.clienteRNC ?? '',
             ubicacion: p?.ubicacion ?? '',
             modoAvanzado: p?.modoAvanzado ?? false,
@@ -165,6 +171,21 @@ export default function EditProjectClient({ projectId }: { projectId: string }) 
               <div className="space-y-2">
                 <Label>Cliente</Label>
                 <Input value={form?.cliente ?? ''} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateField('cliente', e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Ficha del cliente</Label>
+                <select
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={form?.inventoryClientId ?? ''}
+                  onChange={(e) => {
+                    const c = clientes.find((x) => x.id === e.target.value);
+                    setForm((f: any) => ({ ...f, inventoryClientId: c?.id ?? null, ...(c ? { cliente: c.nombre } : {}) }));
+                  }}
+                >
+                  <option value="">Sin enlazar</option>
+                  {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.email ? ` (${c.email})` : ''}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">El correo de la ficha se pone solo al enviar cotización y reportes.</p>
               </div>
               <div className="space-y-2">
                 <Label>RNC / Cédula del cliente</Label>

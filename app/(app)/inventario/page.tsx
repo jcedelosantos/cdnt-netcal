@@ -87,9 +87,8 @@ export default function InventarioDashboard() {
 
       {/* KPIs generales */}
       <FadeIn delay={0.05}>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
           {[
-            { href: '/inventario/clientes', icon: Users, label: 'Clientes', count: stats.clientes, color: 'text-blue-600 bg-blue-50' },
             { href: '/inventario/equipos', icon: Monitor, label: 'Equipos', count: stats.equipos, color: 'text-purple-600 bg-purple-50' },
             { href: '/inventario/licencias', icon: FileText, label: 'Licencias', count: stats.licencias, color: 'text-green-600 bg-green-50' },
             { href: '/inventario/soportes', icon: Users, label: 'Soportes', count: stats.soportes, color: 'text-sky-600 bg-sky-50' },
@@ -116,28 +115,18 @@ export default function InventarioDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-        {/* Sección: Clientes */}
+        {/* Secciones del inventario de equipos (los clientes están en su propia sección del menú) */}
         <FadeIn delay={0.1}>
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Users className="w-4 h-4 text-blue-600" />
-                  Clientes
-                </CardTitle>
-                <div className="flex gap-2">
-                  <Link href="/inventario/clientes">
-                    <Button variant="ghost" size="sm" className="h-7 text-xs gap-1">
-                      Ver todos <ChevronRight className="w-3 h-3" />
-                    </Button>
-                  </Link>
-                </div>
-              </div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Monitor className="w-4 h-4 text-purple-600" />
+                Inventario de equipos
+              </CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { href: '/inventario/clientes', icon: Users, label: 'Clientes', color: 'bg-blue-50 text-blue-700' },
                   { href: '/inventario/equipos', icon: Monitor, label: 'Equipos', color: 'bg-purple-50 text-purple-700' },
                   { href: '/inventario/licencias', icon: FileText, label: 'Licencias', color: 'bg-green-50 text-green-700' },
                   { href: '/inventario/soportes', icon: Users, label: 'Soportes', color: 'bg-sky-50 text-sky-700' },
