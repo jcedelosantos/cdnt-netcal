@@ -463,7 +463,6 @@ export default function ProjectDetailClient({ projectId }: Props) {
         marca: cotizacion?.marca || undefined,
         fecha: project?.fecha ?? undefined,
         facturadoEn: project?.facturadoEn ?? undefined,
-        notas: project?.notas ?? undefined,
         aprobado: !!project?.aprobado,
         numeroCotizacion: project?.numeroCotizacion ?? undefined,
         numeroFactura: project?.numeroFactura ?? undefined,

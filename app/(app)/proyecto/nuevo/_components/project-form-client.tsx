@@ -399,7 +399,7 @@ export default function ProjectFormClient() {
               </div>
               <div className="space-y-2">
                 <Label>Notas</Label>
-                <Textarea placeholder="Observaciones, alcance o detalles del proyecto (aparecen en los reportes)" value={form?.notas ?? ''} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateField('notas', e.target.value)} rows={3} />
+                <Textarea placeholder="Notas internas (no salen en la cotización ni en la factura)" value={form?.notas ?? ''} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateField('notas', e.target.value)} rows={3} />
               </div>
             </CardContent>
           </Card>

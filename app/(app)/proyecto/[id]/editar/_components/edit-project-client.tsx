@@ -198,7 +198,7 @@ export default function EditProjectClient({ projectId }: { projectId: string }) 
             </div>
             <div className="space-y-2">
               <Label>Notas</Label>
-              <Textarea value={form?.notas ?? ''} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateField('notas', e.target.value)} rows={3} placeholder="Observaciones, alcance o detalles del proyecto (aparecen en los reportes)" />
+              <Textarea value={form?.notas ?? ''} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateField('notas', e.target.value)} rows={3} placeholder="Notas internas (no salen en la cotización ni en la factura)" />
             </div>
           </CardContent>
         </Card>
