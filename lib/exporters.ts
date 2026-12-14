@@ -73,7 +73,6 @@ export interface ExportData {
     marca?: string; // marca de los equipos cotizados
     fecha?: string;
     facturadoEn?: string;
-    notas?: string;
     aprobado?: boolean;
     numeroCotizacion?: string;
     numeroFactura?: string;
@@ -363,6 +362,9 @@ export async function exportarPDF(data: ExportData, opciones: { descargar?: bool
   y = (doc as any).lastAutoTable?.finalY ?? y + 30;
 
   // ── TOTALES (derecha) ────────────────────────────────────────────────
+  // Dónde empieza el bloque de totales: la firma va a su izquierda, en la misma página.
+  let totalesY: number | null = null;
+  let totalesPag = 0;
   if (showP && data.totales) {
     const t = data.totales;
     // Subtotal = suma de las líneas (el margen va dentro de cada precio y cada servicio en su
@@ -389,8 +391,14 @@ export async function exportarPDF(data: ExportData, opciones: { descargar?: bool
       rows.push(['Balance pendiente', fmtMoney(t.total - totalPagado), 'balance']);
     }
 
+    // El bloque de totales no se parte: si no cabe entero, va completo a la página siguiente.
+    const pageHT = doc.internal.pageSize.getHeight();
+    let ty = y + 12;
+    if (ty + rows.length * 22 > pageHT - 40) { doc.addPage(); ty = 50; }
+    totalesY = ty;
+    totalesPag = doc.getNumberOfPages();
     autoTable(doc, {
-      startY: y + 12,
+      startY: ty,
       body: rows.map(([k, v]) => [k, v]),
       margin: { left: pageW * 0.45, right: mX },
       theme: 'plain',
@@ -417,38 +425,32 @@ export async function exportarPDF(data: ExportData, opciones: { descargar?: bool
     });
   }
 
-  // ── NOTAS ────────────────────────────────────────────────────────────
-  if (data.project.notas) {
-    y = (doc as any).lastAutoTable?.finalY ?? y;
-    y += 20;
-    const pageH = doc.internal.pageSize.getHeight();
-    if (y + 30 > pageH - 40) { doc.addPage(); y = 50; }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(50, 50, 50);
-    doc.text('Notas:', mX, y);
-    doc.setFont('helvetica', 'normal');
-    y += 12;
-    const lines = doc.splitTextToSize(data.project.notas, pageW - mX * 2);
-    doc.text(lines, mX, y);
-  }
+  // Las "Notas" del proyecto son internas (pronto pago, retenciones...): nunca salen en el PDF.
 
   // ── FIRMA Y SELLO ────────────────────────────────────────────────────
+  // Va a la izquierda del bloque de totales, en la misma página, para no abrir una página solo
+  // para la firma. Sin totales (o si no cabe ahí), debajo de lo último impreso.
   if (data.firma) {
     const firma = await cargarFirmaSello();
     const pageH = doc.internal.pageSize.getHeight();
-    const lastY = (doc as any).lastAutoTable?.finalY ?? y;
-    let fy = Math.max(lastY, y) + 30;
-    if (data.project.notas) fy += 20 + doc.splitTextToSize(data.project.notas, pageW - mX * 2).length * 11;
-    const alto = 105;
-    if (fy + alto > pageH - 40) { doc.addPage(); fy = 60; }
     const ancho = 160;
-    const x0 = pageW - mX - ancho;
-    if (firma) doc.addImage(firma, 'PNG', x0 + 10, fy, ancho - 20, (ancho - 20) * (566 / 800));
-    const lineaY = fy + (ancho - 20) * (566 / 800) + 2;
+    const imgH = (ancho - 20) * (566 / 800);
+    const alto = imgH + 2 + 26; // imagen + línea + "Autorizado por" + nombre
+    let x0 = pageW - mX - ancho;
+    let fy: number;
+    if (totalesY !== null && totalesY + alto <= pageH - 40) {
+      doc.setPage(totalesPag);
+      x0 = mX;
+      fy = totalesY;
+    } else {
+      fy = ((doc as any).lastAutoTable?.finalY ?? y) + 30;
+      if (fy + alto > pageH - 40) { doc.addPage(); fy = 60; }
+    }
+    if (firma) doc.addImage(firma, 'PNG', x0 + 10, fy, ancho - 20, imgH);
+    const lineaY = fy + imgH + 2;
     doc.setDrawColor(150, 150, 150);
     doc.setLineWidth(0.5);
-    doc.line(x0, lineaY, pageW - mX, lineaY);
+    doc.line(x0, lineaY, x0 + ancho, lineaY);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(110, 110, 110);
@@ -754,11 +756,6 @@ export async function exportarWord(data: ExportData) {
         ],
       })),
     }));
-  }
-
-  if (data.project.notas) {
-    children.push(new Paragraph({ text: '' }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'Notas: ', bold: true }), new TextRun({ text: data.project.notas })] }));
   }
 
   const doc = new Document({ sections: [{ children }] });
