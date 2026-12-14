@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import {
   DIAS, AreaId, LISTAS, ListaId, areasDe, esLista, lunesDe, sumarSemanas, etiquetaSemana, diaDeHoy, ordenarActividades,
 } from '@/lib/semana';
+import PagosRecurrentes from './pagos';
 
 type Actividad = {
   id: string; semana: string; texto: string; area: AreaId; dia: number | null;
@@ -40,7 +41,8 @@ function horaCorta(iso: string) {
 export default function SemanaPage() {
   const hoy = lunesDe();
   const [semana, setSemana] = useState(hoy);
-  const [listaId, setListaId] = useState<ListaId>('laboral');
+  const [vista, setVista] = useState<ListaId | 'pagos'>('laboral');
+  const listaId: ListaId = vista === 'pagos' ? 'laboral' : vista;
   const areas = areasDe(listaId);
   const [lista, setLista] = useState<Actividad[] | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('pendientes');
@@ -52,10 +54,10 @@ export default function SemanaPage() {
 
   // Recordar la última lista abierta en este equipo.
   useEffect(() => {
-    try { const g = localStorage.getItem('semana.lista'); if (esLista(g)) setListaId(g); } catch { /* sin almacenamiento */ }
+    try { const g = localStorage.getItem('semana.lista'); if (esLista(g) || g === 'pagos') setVista(g); } catch { /* sin almacenamiento */ }
   }, []);
-  function cambiarLista(l: ListaId) {
-    setListaId(l);
+  function cambiarLista(l: ListaId | 'pagos') {
+    setVista(l);
     try { localStorage.setItem('semana.lista', l); } catch { /* sin almacenamiento */ }
   }
 
@@ -72,7 +74,7 @@ export default function SemanaPage() {
     }
   }, []);
 
-  useEffect(() => { cargar(semana, listaId); }, [semana, listaId, cargar]);
+  useEffect(() => { if (vista !== 'pagos') cargar(semana, vista); }, [semana, vista, cargar]);
 
   const total = lista?.length ?? 0;
   const hechas = lista?.filter(a => a.hecha).length ?? 0;
@@ -216,13 +218,15 @@ export default function SemanaPage() {
     <main className="mx-auto max-w-2xl px-4 pb-28 pt-16 lg:pt-8">
       {/* Listas */}
       <div className="mb-3 flex gap-2" role="tablist" aria-label="Lista">
-        {LISTAS.map(l => (
-          <button key={l.id} role="tab" aria-selected={listaId === l.id} onClick={() => cambiarLista(l.id)}
-            className={`h-11 flex-1 rounded-full border text-sm font-semibold transition-colors ${listaId === l.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground'}`}>
+        {[...LISTAS.map(l => ({ id: l.id as ListaId | 'pagos', nombre: l.nombre as string })), { id: 'pagos' as const, nombre: 'Pagos' }].map(l => (
+          <button key={l.id} role="tab" aria-selected={vista === l.id} onClick={() => cambiarLista(l.id)}
+            className={`h-11 flex-1 rounded-full border text-sm font-semibold transition-colors ${vista === l.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground'}`}>
             {l.nombre}
           </button>
         ))}
       </div>
+
+      {vista === 'pagos' ? <PagosRecurrentes /> : <>
 
       {/* Encabezado de la semana */}
       <section className="rounded-2xl bg-primary p-5 text-primary-foreground shadow-sm">
@@ -468,6 +472,7 @@ export default function SemanaPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>}
     </main>
   );
 }

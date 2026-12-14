@@ -877,3 +877,21 @@ model Actividad {
   @@index([userId, semana])
   @@index([userId, lista, semana])
 }
+
+// Pagos que se repiten cada mes (tarjetas, DGII, TSS). Aviso por correo antes del corte y del pago.
+model PagoRecurrente {
+  id           String   @id @default(cuid())
+  userId       String
+  nombre       String
+  tipo         String   @default("tarjeta") // tarjeta, impuesto, otro
+  diaPago      Int // día límite de pago (1-31)
+  diaCorte     Int? // tarjetas: día de corte
+  avisarDias   Int      @default(3)
+  nota         String?
+  ultimoPagado String? // último periodo pagado 'AAAA-MM'
+  activo       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+}
