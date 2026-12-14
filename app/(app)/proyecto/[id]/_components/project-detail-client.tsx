@@ -109,7 +109,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [facturando, setFacturando] = useState(false);
   // Vista previa de la factura (PDF de INTEG sin NCF): la emisión solo se confirma desde ahí.
-  const [vistaPrevia, setVistaPrevia] = useState<{ url: string; totalCents: number; especial: boolean } | null>(null);
+  const [vistaPrevia, setVistaPrevia] = useState<{ url: string; totalCents: number; especial: boolean; correo: string } | null>(null);
+  const [enviandoFactura, setEnviandoFactura] = useState(false);
   // Ver la cotización o una propuesta guardada en pantalla, sin descargarla.
   const [verDoc, setVerDoc] = useState<{ url: string; titulo: string; nombre: string; descargar: string; local: boolean } | null>(null);
   const [armandoVista, setArmandoVista] = useState(false);
@@ -277,7 +278,8 @@ export default function ProjectDetailClient({ projectId }: Props) {
         toast.error(d?.error ?? 'No se pudo armar la vista previa');
         return;
       }
-      setVistaPrevia({ url: URL.createObjectURL(await res.blob()), totalCents, especial });
+      const correo = res.headers.get('X-Cliente-Correo') ?? '';
+      setVistaPrevia({ url: URL.createObjectURL(await res.blob()), totalCents, especial, correo });
     } catch {
       toast.error('No se pudo armar la vista previa');
     } finally {
@@ -306,11 +308,31 @@ export default function ProjectDetailClient({ projectId }: Props) {
       }
       cerrarVistaPrevia();
       toast.success(`Factura ${d?.numeroFactura ?? ''} emitida en INTEG`);
+      if (d?.envioError) toast.warning(`No se envió al cliente: ${d.envioError}. Usa "Enviar factura" cuando tenga correo.`, { duration: 10000 });
       fetchProject();
     } catch {
       toast.error('Error al facturar');
     } finally {
       setFacturando(false);
+    }
+  };
+
+  // Envía (o reenvía) la factura ya emitida al correo de la ficha del cliente.
+  const enviarFactura = async () => {
+    setEnviandoFactura(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/factura-enviar`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(d?.error ?? 'No se pudo enviar la factura');
+        return;
+      }
+      toast.success(`Factura enviada a ${d?.enviadoA ?? 'el cliente'}`);
+      fetchProject();
+    } catch {
+      toast.error('No se pudo enviar la factura');
+    } finally {
+      setEnviandoFactura(false);
     }
   };
 
@@ -899,6 +921,11 @@ export default function ProjectDetailClient({ projectId }: Props) {
             >
               <Receipt className="w-4 h-4 mr-1" /> {facturando ? '...' : project?.numeroFactura ? (project?.integFacturaId ? 'Ver factura' : 'Facturado') : 'Facturar'}
             </Button>
+            {project?.numeroFactura && project?.integFacturaId && (
+              <Button variant="outline" size="sm" onClick={enviarFactura} disabled={enviandoFactura} className="text-indigo-700 border-indigo-300 hover:bg-indigo-50">
+                <Mail className="w-4 h-4 mr-1" /> {enviandoFactura ? '...' : 'Enviar factura'}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={verCotizacion} disabled={armandoVista}>
               <Eye className="w-4 h-4 mr-1" /> {armandoVista ? '...' : 'Vista previa'}
             </Button>
@@ -1839,6 +1866,14 @@ export default function ProjectDetailClient({ projectId }: Props) {
               Así sale la factura de {project?.cliente || 'este cliente'}. Al confirmar se emite con el próximo NCF{vistaPrevia?.especial ? ' (E44, régimen especial)' : ''} y, si el cliente tiene correo, se le envía.
             </DialogDescription>
           </DialogHeader>
+          {vistaPrevia && (vistaPrevia.correo ? (
+            <p className="text-sm text-muted-foreground">Se enviará a <strong>{vistaPrevia.correo}</strong>.</p>
+          ) : (
+            <p className="text-sm rounded border border-amber-300 bg-amber-50 text-amber-800 px-3 py-2">
+              <AlertTriangle className="w-4 h-4 inline mr-1" />
+              Este cliente no tiene correo en su ficha: la factura se emitirá pero no se enviará. Cancela, agrega el correo en la ficha del cliente (o enlaza la ficha en Editar proyecto) y vuelve a facturar.
+            </p>
+          ))}
           {vistaPrevia && <iframe src={vistaPrevia.url} title="Vista previa de la factura" className="flex-1 w-full rounded border" />}
           <DialogFooter>
             <Button variant="outline" onClick={cerrarVistaPrevia} disabled={facturando}>Cancelar</Button>

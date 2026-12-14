@@ -189,3 +189,28 @@ export async function pdfDeInteg(projectId: string): Promise<Response> {
     signal: AbortSignal.timeout(30_000),
   });
 }
+
+// Manda (o reenvía) al cliente la factura ya emitida. Con `email`, INTEG lo guarda primero como
+// correo del cliente de esa factura (caso: se emitió sin correo).
+export async function enviarFacturaInteg(projectId: string, email: string | null): Promise<FacturaInteg> {
+  const baseUrl = process.env.INTEG_API_URL?.trim().replace(/\/+$/, '');
+  const token = process.env.NETPLANNER_FACTURACION_TOKEN?.trim();
+  if (!baseUrl || !token) throw new FacturacionError('Falta conectar NetPlanner con INTEG.', 503);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/external/netplanner/invoices/${encodeURIComponent(projectId)}/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(email ? { email } : {}),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new FacturacionError('No se pudo conectar con INTEG para enviar la factura.', 502);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detalle = typeof body?.error === 'string' ? body.error : `error ${res.status}`;
+    throw new FacturacionError(`INTEG no envió la factura: ${detalle}`, res.status >= 500 ? 502 : 400);
+  }
+  return body as FacturaInteg;
+}

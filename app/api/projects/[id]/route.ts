@@ -8,6 +8,7 @@ import { withRetry } from '@/lib/db-utils';
 import { calcularMateriales, type ConfigProyecto } from '@/lib/calculations';
 import { ARCHIVO_SIN_CONTENIDO, archivoJson } from '@/lib/project-archivos';
 import { FacturacionError, facturarEnInteg, totalesProyecto } from '@/lib/integ-facturacion';
+import { fichaDelProyecto } from '@/lib/ficha-cliente';
 import { estadoPagoProyecto } from '@/lib/cotizacion-lineas';
 import { recalcularEstadoPago } from '@/lib/estado-pago';
 
@@ -229,6 +230,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
     const body = await req.json();
     const data: any = {};
+    let envioError: string | null = null;
     if (typeof body?.aprobado === 'boolean') {
       data.aprobado = body.aprobado;
       // Registrar/limpiar la fecha de aprobación
@@ -253,7 +255,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
           return NextResponse.json({ error: 'El total en pantalla no coincide con el guardado. Guarda los cambios del proyecto y vuelve a facturar.' }, { status: 409 });
         }
         try {
-          const factura = await facturarEnInteg(proyecto as any, body?.enviar !== false, body?.regimenEspecial === true);
+          const ficha = await fichaDelProyecto(prisma, proyecto as any, userId);
+          const factura = await facturarEnInteg({ ...(proyecto as any), inventoryClient: ficha }, body?.enviar !== false, body?.regimenEspecial === true);
+          envioError = factura.sendError ?? null;
           data.numeroFactura = factura.ncf;
           data.facturadoEn = new Date(factura.issuedAt);
           data.integFacturaId = factura.id;
@@ -292,6 +296,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       numeroFactura: (project as any).numeroFactura ?? null,
       facturadoEn: (project as any).facturadoEn?.toISOString?.() ?? null,
       integFacturaId: (project as any).integFacturaId ?? null,
+      envioError,
     });
   } catch (error: any) {
     console.error('PATCH project error:', error);
