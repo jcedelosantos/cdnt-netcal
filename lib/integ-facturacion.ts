@@ -35,7 +35,21 @@ export type ProyectoAFacturar = {
   descuentoPct?: number | null;
   materiales: Array<{ nombre: string; descripcion?: string | null; cantidad: number; unidad?: string | null; precioUnit: number }>;
   inventoryClient?: { email: string | null; telefono: string | null; direccion: string | null } | null;
+  pagos?: Array<{ concepto: string; monto: number; fecha: Date | string }>;
 };
+
+// Pagos del proyecto (anticipos) como los espera INTEG: solo sirven para que el correo diga el saldo
+// pendiente; el e-CF va por el total.
+export function anticiposDe(pagos: ProyectoAFacturar['pagos']) {
+  return (pagos ?? [])
+    .map((p) => ({
+      date: new Date(p.fecha).toISOString(),
+      amountCents: Math.round((p.monto ?? 0) * 100),
+      concept: (p.concepto?.trim() || 'Anticipo').slice(0, 100),
+    }))
+    .filter((a) => a.amountCents > 0)
+    .slice(0, 20);
+}
 
 export type FacturaInteg = {
   id: number;
@@ -117,6 +131,7 @@ export function armarPedido(p: ProyectoAFacturar, enviar: boolean, regimenEspeci
     }),
     // Sin nota: el usuario no quiere el bloque "Notas" en la factura (alargaba el PDF a 3 páginas).
     note: '',
+    advances: anticiposDe(p.pagos),
     ...(descuentoCents > 0 ? { discountCents: descuentoCents } : {}),
     send: enviar,
     ...(regimenEspecial ? { specialRegime: true } : {}),
@@ -192,7 +207,7 @@ export async function pdfDeInteg(projectId: string): Promise<Response> {
 
 // Manda (o reenvía) al cliente la factura ya emitida. Con `email`, INTEG lo guarda primero como
 // correo del cliente de esa factura (caso: se emitió sin correo).
-export async function enviarFacturaInteg(projectId: string, email: string | null): Promise<FacturaInteg> {
+export async function enviarFacturaInteg(projectId: string, email: string | null, advances?: ReturnType<typeof anticiposDe>): Promise<FacturaInteg> {
   const baseUrl = process.env.INTEG_API_URL?.trim().replace(/\/+$/, '');
   const token = process.env.NETPLANNER_FACTURACION_TOKEN?.trim();
   if (!baseUrl || !token) throw new FacturacionError('Falta conectar NetPlanner con INTEG.', 503);
@@ -201,7 +216,7 @@ export async function enviarFacturaInteg(projectId: string, email: string | null
     res = await fetch(`${baseUrl}/external/netplanner/invoices/${encodeURIComponent(projectId)}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(email ? { email } : {}),
+      body: JSON.stringify({ ...(email ? { email } : {}), ...(advances ? { advances } : {}) }),
       signal: AbortSignal.timeout(30_000),
     });
   } catch {

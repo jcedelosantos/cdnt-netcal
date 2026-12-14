@@ -5,7 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { withRetry } from '@/lib/db-utils';
-import { FacturacionError, enviarFacturaInteg } from '@/lib/integ-facturacion';
+import { FacturacionError, anticiposDe, enviarFacturaInteg } from '@/lib/integ-facturacion';
 import { fichaDelProyecto, tieneCorreo } from '@/lib/ficha-cliente';
 
 // Envía (o reenvía) al cliente la factura ya emitida en INTEG, al correo de la ficha del cliente.
@@ -17,7 +17,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const proyecto = await withRetry(() =>
       prisma.project.findFirst({
         where: { id: params?.id, userId },
-        include: { inventoryClient: { select: { email: true, telefono: true, direccion: true } } },
+        include: { inventoryClient: { select: { email: true, telefono: true, direccion: true } }, pagos: { select: { concepto: true, monto: true, fecha: true }, orderBy: { fecha: 'asc' } } },
       })
     );
     if (!proyecto) return NextResponse.json({ error: 'Proyecto no encontrado' }, { status: 404 });
@@ -27,7 +27,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     if (!tieneCorreo(ficha)) {
       return NextResponse.json({ error: 'El cliente no tiene correo: agrégalo en su ficha (Clientes) o enlaza la ficha en Editar proyecto.' }, { status: 400 });
     }
-    const factura = await enviarFacturaInteg(proyecto.id, ficha!.email!.trim());
+    // Los pagos del proyecto van como anticipos: el correo dice el saldo pendiente real.
+    const factura = await enviarFacturaInteg(proyecto.id, ficha!.email!.trim(), anticiposDe((proyecto as any).pagos));
     if (factura.sendError) return NextResponse.json({ error: `No se envió: ${factura.sendError}` }, { status: 502 });
     return NextResponse.json({ success: true, sentAt: factura.sentAt, enviadoA: ficha!.email });
   } catch (error: any) {
