@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Check, ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Star, ArrowRightCircle, Trash2, ListPlus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Star, ArrowRightCircle, Trash2, ListPlus, Repeat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
@@ -13,12 +13,12 @@ import PagosRecurrentes from './pagos';
 type Actividad = {
   id: string; semana: string; texto: string; area: AreaId; dia: number | null;
   prioridad: boolean; nota: string | null; hecha: boolean; hechaEn: string | null;
-  orden: number; createdAt: string;
+  orden: number; createdAt: string; recurrenteId: string | null;
 };
 
 type Filtro = 'pendientes' | 'todas' | 'hechas';
 
-type Form = { id?: string; texto: string; area: AreaId; dia: number | null; prioridad: boolean; nota: string };
+type Form = { id?: string; texto: string; area: AreaId; dia: number | null; prioridad: boolean; nota: string; repetir: boolean; eraRepetir?: boolean };
 
 
 const COLOR_AREA: Record<AreaId, string> = {
@@ -120,7 +120,8 @@ export default function SemanaPage() {
     if (!form || !form.texto.trim()) return;
     setGuardando(true);
     try {
-      const datos = { texto: form.texto, area: form.area, dia: form.dia, prioridad: form.prioridad, nota: form.nota };
+      const datos: Record<string, unknown> = { texto: form.texto, area: form.area, dia: form.dia, prioridad: form.prioridad, nota: form.nota };
+      if (!form.id ? form.repetir : form.repetir !== form.eraRepetir) datos.repetir = form.repetir;
       if (form.id) {
         const nueva = await patch(form.id, datos);
         setLista(l => l?.map(x => x.id === nueva.id ? nueva : x) ?? l);
@@ -202,7 +203,7 @@ export default function SemanaPage() {
       });
       if (!r.ok) throw new Error();
       const j = await r.json();
-      setLista(l => l?.filter(x => x.hecha) ?? l);
+      setLista(l => l?.filter(x => x.hecha || x.recurrenteId) ?? l);
       setConfirmarPasar(false);
       toast.success(j.movidas === 1 ? "1 pendiente pasada a la próxima semana" : `${j.movidas} pendientes pasadas a la próxima semana`);
     } catch {
@@ -213,6 +214,7 @@ export default function SemanaPage() {
   }
 
   const pendientes = total - hechas;
+  const porPasar = (lista ?? []).filter(a => !a.hecha && !a.recurrenteId).length;
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-28 pt-16 lg:pt-8">
@@ -301,7 +303,7 @@ export default function SemanaPage() {
                           {a.hecha && <Check className="h-4 w-4" strokeWidth={3} />}
                         </span>
                       </button>
-                      <button onClick={() => setForm({ id: a.id, texto: a.texto, area: a.area, dia: a.dia, prioridad: a.prioridad, nota: a.nota ?? '' })}
+                      <button onClick={() => setForm({ id: a.id, texto: a.texto, area: a.area, dia: a.dia, prioridad: a.prioridad, nota: a.nota ?? '', repetir: !!a.recurrenteId, eraRepetir: !!a.recurrenteId })}
                         className="min-w-0 flex-1 py-3 pr-4 text-left">
                         <span className={`block text-[15px] leading-snug ${a.hecha ? 'text-muted-foreground line-through' : ''}`}>
                           {a.prioridad && !a.hecha && <Star className="-mt-0.5 mr-1 inline h-4 w-4 fill-amber-400 text-amber-400" />}
@@ -313,6 +315,7 @@ export default function SemanaPage() {
                               {esEstaSemana && a.dia === diaHoy ? 'Hoy' : DIAS[a.dia]}
                             </span>
                           )}
+                          {a.recurrenteId && <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" />Cada semana</span>}
                           {a.nota && <span className="truncate">{a.nota}</span>}
                           {a.hecha && a.hechaEn && <span>Hecha {horaCorta(a.hechaEn)}</span>}
                         </span>
@@ -324,10 +327,10 @@ export default function SemanaPage() {
             </section>
           ))}
 
-          {pendientes > 0 && (
+          {porPasar > 0 && (
             <button onClick={() => setConfirmarPasar(true)}
               className="flex w-full items-center justify-center gap-2 rounded-xl border bg-background px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
-              <ArrowRightCircle className="h-4 w-4" /> Pasar las {pendientes} pendientes a la próxima semana
+              <ArrowRightCircle className="h-4 w-4" /> Pasar las {porPasar} pendientes a la próxima semana
             </button>
           )}
         </div>
@@ -337,7 +340,7 @@ export default function SemanaPage() {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 py-3 backdrop-blur lg:left-64"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto flex max-w-2xl gap-2">
-          <Button className="h-12 flex-1 text-base" onClick={() => setForm({ texto: '', area: areas[0].id, dia: esEstaSemana ? diaHoy : null, prioridad: false, nota: '' })}>
+          <Button className="h-12 flex-1 text-base" onClick={() => setForm({ texto: '', area: areas[0].id, dia: esEstaSemana ? diaHoy : null, prioridad: false, nota: '', repetir: false })}>
             <Plus className="mr-1 h-5 w-5" /> Agregar actividad
           </Button>
           <Button variant="outline" className="h-12" onClick={() => setVarias({ texto: '', area: areas[0].id })} aria-label="Agregar varias">
@@ -389,6 +392,15 @@ export default function SemanaPage() {
                 {form.prioridad ? 'Prioridad alta' : 'Marcar como prioridad'}
               </button>
 
+              <button type="button" onClick={() => setForm({ ...form, repetir: !form.repetir })}
+                className={`flex h-11 w-full items-center gap-2 rounded-lg border px-3 text-sm ${form.repetir ? 'border-primary bg-primary/10 font-medium text-primary' : ''}`}>
+                <Repeat className="h-4 w-4" />
+                {form.repetir ? 'Se repite cada semana' : 'Repetir cada semana'}
+              </button>
+              {form.eraRepetir && !form.repetir && (
+                <p className="-mt-2 text-xs text-muted-foreground">Al guardar deja de aparecer desde la próxima semana.</p>
+              )}
+
               <textarea value={form.nota} rows={2} maxLength={2000}
                 onChange={e => setForm({ ...form, nota: e.target.value })}
                 placeholder="Nota (opcional)"
@@ -397,15 +409,17 @@ export default function SemanaPage() {
               {form.id && (
                 confirmarBorrar ? (
                   <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
-                    <span className="flex-1">¿Borrar esta actividad?</span>
+                    <span className="flex-1">{form.eraRepetir ? '¿Quitarla solo de esta semana?' : '¿Borrar esta actividad?'}</span>
                     <Button size="sm" variant="ghost" onClick={() => setConfirmarBorrar(false)}>No</Button>
                     <Button size="sm" variant="destructive" onClick={borrar} disabled={guardando}>Borrar</Button>
                   </div>
                 ) : (
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" className="h-11 flex-1" onClick={moverUna} disabled={guardando}>
-                      <ArrowRightCircle className="mr-1 h-4 w-4" /> Próxima semana
-                    </Button>
+                    {!form.eraRepetir ? (
+                      <Button type="button" variant="outline" className="h-11 flex-1" onClick={moverUna} disabled={guardando}>
+                        <ArrowRightCircle className="mr-1 h-4 w-4" /> Próxima semana
+                      </Button>
+                    ) : <span className="flex-1" />}
                     <Button type="button" variant="outline" className="h-11 text-red-600" onClick={() => setConfirmarBorrar(true)} aria-label="Borrar">
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -461,8 +475,8 @@ export default function SemanaPage() {
             <DialogTitle>Pasar pendientes</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Las {pendientes} actividades sin tachar se mueven a la semana del {etiquetaSemana(sumarSemanas(semana, 1))}, sin día asignado.
-            Las hechas se quedan aquí como historial.
+            Las {porPasar} actividades sin tachar se mueven a la semana del {etiquetaSemana(sumarSemanas(semana, 1))}, sin día asignado.
+            Las hechas se quedan aquí como historial, y las que se repiten ya tienen su copia.
           </p>
           <DialogFooter className="gap-2">
             <Button variant="ghost" className="h-11" onClick={() => setConfirmarPasar(false)}>Cancelar</Button>

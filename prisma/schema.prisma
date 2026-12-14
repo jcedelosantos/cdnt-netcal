@@ -871,11 +871,32 @@ model Actividad {
   hecha     Boolean   @default(false)
   hechaEn   DateTime?
   orden     Int       @default(0)
+  recurrenteId String? // copia semanal de una ActividadRecurrente
+  oculta    Boolean   @default(false) // copia recurrente borrada solo esa semana
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  @@unique([recurrenteId, semana])
   @@index([userId, semana])
   @@index([userId, lista, semana])
+}
+
+// Actividad que se repite cada semana: al abrir una semana se crea su copia.
+model ActividadRecurrente {
+  id        String   @id @default(cuid())
+  userId    String
+  lista     String   @default("laboral")
+  texto     String
+  area      String
+  dia       Int?
+  prioridad Boolean  @default(false)
+  nota      String?
+  desde     String // primera semana (lunes)
+  hasta     String? // semana desde la que ya no se repite; null = activa
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, lista])
 }
 
 // Pagos que se repiten cada mes (tarjetas, DGII, TSS). Aviso por correo antes del corte y del pago.

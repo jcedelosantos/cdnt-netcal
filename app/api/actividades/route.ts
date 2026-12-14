@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { areaPara, esLista, esSemana, ListaId } from '@/lib/semana';
+import { asegurarCopias } from '@/lib/recurrentes';
 
 async function usuario() {
   const session = await getServerSession(authOptions);
@@ -20,8 +21,9 @@ export async function GET(request: Request) {
   if (!esSemana(semana)) return NextResponse.json({ error: 'Semana inválida' }, { status: 400 });
   if (!esLista(lista)) return NextResponse.json({ error: 'Lista inválida' }, { status: 400 });
 
+  await asegurarCopias(userId, lista, semana);
   const actividades = await prisma.actividad.findMany({
-    where: { userId, semana, lista },
+    where: { userId, semana, lista, oculta: false },
     orderBy: [{ orden: 'asc' }, { createdAt: 'asc' }],
   });
   return NextResponse.json({ actividades });
@@ -56,8 +58,16 @@ export async function POST(request: Request) {
 
   const max = await prisma.actividad.aggregate({ where: { userId, semana: body.semana, lista }, _max: { orden: true } });
   let orden = (max._max.orden ?? 0) + 1;
-  const creadas = await prisma.$transaction(
-    nuevas.map(a => prisma.actividad.create({ data: { ...a, userId, lista, semana: body.semana, orden: orden++ } })),
-  );
+  const creadas = await prisma.$transaction(async tx => {
+    const out = [];
+    for (const a of nuevas) {
+      // {repetir: true} (solo al crear una): se repite cada semana desde esta.
+      const r = body.repetir === true && nuevas.length === 1
+        ? await tx.actividadRecurrente.create({ data: { ...a, userId, lista, desde: body.semana } })
+        : null;
+      out.push(await tx.actividad.create({ data: { ...a, userId, lista, semana: body.semana, orden: orden++, recurrenteId: r?.id ?? null } }));
+    }
+    return out;
+  });
   return NextResponse.json({ actividades: creadas });
 }
