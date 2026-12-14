@@ -9,6 +9,8 @@ export const entradaCctvSchema = z.object({
   camaras: z.number().int().min(1).max(32),
   distancia: z.enum(['corta', 'media', 'larga']),
   instalacion: z.enum(['interior', 'exterior', 'mixta']),
+  // 'existente': el cliente ya tiene el cableado; se cotizan solo equipos e instalación
+  cableado: z.enum(['nuevo', 'existente']).default('nuevo'),
 });
 export type EntradaCctv = z.infer<typeof entradaCctvSchema>;
 
@@ -46,10 +48,24 @@ export function materialesCctv(entrada: EntradaCctv): MaterialItem[] {
     'Patch Cord 0.6m (gabinete)': Math.ceil((entrada.camaras * 11) / 10),
     'Patch Cord 3m (dispositivo final)': Math.ceil((entrada.camaras * 11) / 10),
   };
-  return calcularMateriales(configCctv(entrada)).materiales.map((m) =>
+  const materiales = calcularMateriales(configCctv(entrada)).materiales.map((m) =>
     m.nombre in cantidad ? { ...m, cantidad: cantidad[m.nombre] } : m
   );
+  return entrada.cableado === 'existente' ? materiales.filter(esEquipoCctv) : materiales;
 }
+
+// Con el cableado existente quedan cámaras, NVR, switch PoE, protección eléctrica, etiquetas de equipos y consumibles:
+// sin cable, jacks, patch panel, patch cords, gabinete ni canalización.
+function esEquipoCctv(m: MaterialItem): boolean {
+  if (m.categoria === 'Canalización' || m.categoria === 'Gabinete/Rack') return false;
+  if (m.categoria === 'Cableado Estructurado') return /switch/i.test(m.nombre);
+  if (m.categoria === 'Identificación') return /equipos/i.test(m.nombre);
+  return true;
+}
+
+// Mano de obra con el cableado existente: solo montaje y configuración de los equipos
+// (Sherwin 2do nivel: ≈ RD$1,750 por cámara o AP, la mitad de 3,500 por cámara y 70% de 2,500 por AP)
+const FACTOR_SIN_CABLEADO = { cctv: 0.5, wifi: 0.7 } as const;
 
 // =================== CENTRAL TELEFÓNICA ===================
 // Basado en la cotización de central IP de Reverse: central UCM, teléfonos IP, cableado y switch PoE.
@@ -125,6 +141,8 @@ export const entradaWifiSchema = z.object({
   metros: z.number().int().min(50).max(5000), // área a cubrir en m²
   espacio: z.enum(['abierto', 'paredes', 'nave']),
   personas: z.enum(['20', '50', '100', '150']), // conectadas a la vez (150 = más de 100)
+  // 'existente': ya hay un cable en cada lugar de AP; se cotizan solo equipos e instalación
+  cableado: z.enum(['nuevo', 'existente']).default('nuevo'),
 });
 export type EntradaWifi = z.infer<typeof entradaWifiSchema>;
 
@@ -147,10 +165,14 @@ export function materialesWifi(entrada: EntradaWifi): MaterialItem[] {
     aps <= APS_POR_SWITCH_8
       ? und('Redes', 'Switch PoE 8 puertos', 1)
       : und('Redes', aps > APS_POR_SWITCH_195W ? 'Switch PoE 24 puertos 370 W' : 'Switch PoE 24 puertos', switches);
-  return [
+  const equipos = [
     // En naves se usa el AP de mayor alcance y capacidad
     und('WiFi', entrada.espacio === 'nave' ? 'Access point alta capacidad Wi-Fi 6' : 'Access point Wi-Fi 6', aps),
     switchPoe,
+  ];
+  if (entrada.cableado === 'existente') return equipos;
+  return [
+    ...equipos,
     und('Cableado', 'Cable UTP Cat6 (caja 305 m)', Math.ceil(metros / 305), 'caja'),
     und('Cableado', 'Jack Cat6', dobleMas10(aps)),
     und('Cableado', 'Patch cord Cat6 1 m', dobleMas10(aps)),
@@ -322,9 +344,10 @@ const ETIQUETA_REDES = {
 } as const;
 
 type Definicion<E> = {
-  schema: z.ZodType<E>;
+  schema: z.ZodType<E, z.ZodTypeDef, unknown>;
   materiales: (entrada: E) => MaterialItem[];
   unidades: (entrada: E) => number; // cámaras o extensiones (para la mano de obra)
+  factorManoObra?: (entrada: E) => number; // menos mano de obra cuando no hay cableado que hacer
   config: (entrada: E) => ConfigProyecto;
   resumen: (entrada: E) => string;
   nombreProyecto: (entrada: E) => string;
@@ -336,15 +359,19 @@ const cctv: Definicion<EntradaCctv> = {
   schema: entradaCctvSchema,
   materiales: materialesCctv,
   unidades: (e) => e.camaras,
+  factorManoObra: (e) => (e.cableado === 'existente' ? FACTOR_SIN_CABLEADO.cctv : 1),
   config: configCctv,
-  resumen: (e) => `CCTV: ${e.camaras} cámaras, distancia ${ETIQUETA_CCTV.distancia[e.distancia]}, instalación ${ETIQUETA_CCTV.instalacion[e.instalacion]}`,
+  resumen: (e) =>
+    e.cableado === 'existente'
+      ? `CCTV: ${e.camaras} cámaras, ya tiene el cableado (solo equipos e instalación), instalación ${ETIQUETA_CCTV.instalacion[e.instalacion]}`
+      : `CCTV: ${e.camaras} cámaras, distancia ${ETIQUETA_CCTV.distancia[e.distancia]}, instalación ${ETIQUETA_CCTV.instalacion[e.instalacion]}`,
   nombreProyecto: (e) => `CCTV ${e.camaras} cámaras`,
   combinaciones: [1, 4, 8, 12, 16, 24, 32].flatMap((camaras) =>
     (['corta', 'media', 'larga'] as const).flatMap((distancia) =>
-      (['interior', 'exterior'] as const).map((instalacion) => ({ camaras, distancia, instalacion }))
+      (['interior', 'exterior'] as const).map((instalacion) => ({ camaras, distancia, instalacion, cableado: 'nuevo' as const }))
     )
   ),
-  ejemplo: { entrada: { camaras: 8, distancia: 'media', instalacion: 'interior' }, texto: '8 cámaras, distancia media, interior' },
+  ejemplo: { entrada: { camaras: 8, distancia: 'media', instalacion: 'interior', cableado: 'nuevo' }, texto: '8 cámaras, distancia media, interior' },
 };
 
 const telefonia: Definicion<EntradaTelefonia> = {
@@ -365,15 +392,17 @@ const wifi: Definicion<EntradaWifi> = {
   schema: entradaWifiSchema,
   materiales: materialesWifi,
   unidades: cantidadAps,
+  factorManoObra: (e) => (e.cableado === 'existente' ? FACTOR_SIN_CABLEADO.wifi : 1),
   config: configWifi,
-  resumen: (e) => `WiFi: ${e.metros} m², ${ETIQUETA_WIFI.espacio[e.espacio]}, ${ETIQUETA_WIFI.personas[e.personas]} (${cantidadAps(e)} ${cantidadAps(e) === 1 ? 'access point' : 'access points'})`,
+  resumen: (e) =>
+    `WiFi: ${e.metros} m², ${ETIQUETA_WIFI.espacio[e.espacio]}, ${ETIQUETA_WIFI.personas[e.personas]} (${cantidadAps(e)} ${cantidadAps(e) === 1 ? 'access point' : 'access points'})${e.cableado === 'existente' ? ', ya tiene el cableado (solo equipos e instalación)' : ''}`,
   nombreProyecto: (e) => `WiFi ${e.metros} m² (${cantidadAps(e)} APs)`,
   combinaciones: [
-    { metros: 400, espacio: 'paredes', personas: '50' },
-    { metros: 1000, espacio: 'paredes', personas: '100' },
-    { metros: 5000, espacio: 'nave', personas: '150' }, // más de 12 APs: switch de 370 W
+    { metros: 400, espacio: 'paredes', personas: '50', cableado: 'nuevo' },
+    { metros: 1000, espacio: 'paredes', personas: '100', cableado: 'nuevo' },
+    { metros: 5000, espacio: 'nave', personas: '150', cableado: 'nuevo' }, // más de 12 APs: switch de 370 W
   ],
-  ejemplo: { entrada: { metros: 400, espacio: 'paredes', personas: '50' }, texto: '400 m², oficinas con paredes, hasta 50 personas' },
+  ejemplo: { entrada: { metros: 400, espacio: 'paredes', personas: '50', cableado: 'nuevo' }, texto: '400 m², oficinas con paredes, hasta 50 personas' },
 };
 
 const firewall: Definicion<EntradaFirewall> = {
@@ -474,7 +503,7 @@ export async function estimar(area: Area, entrada: unknown, opciones: { soloActi
 
   const costoMateriales = preciados.reduce((acc, m) => acc + m.subtotal, 0);
   const margen = costoMateriales * (config.margen / 100);
-  const manoObra = config.manoObraPorCamara * def.unidades(datos);
+  const manoObra = config.manoObraPorCamara * def.unidades(datos) * (def.factorManoObra?.(datos) ?? 1);
   const subtotal = costoMateriales + margen + manoObra + config.costoFijo;
   const itbis = subtotal * (config.itbis / 100);
   const total = subtotal + itbis;
