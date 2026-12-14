@@ -115,7 +115,8 @@ export function armarPedido(p: ProyectoAFacturar, enviar: boolean, regimenEspeci
         taxable: p.itbis === 18,
       };
     }),
-    note: p.numeroCotizacion ? `Según cotización ${p.numeroCotizacion}` : '',
+    // Sin nota: el usuario no quiere el bloque "Notas" en la factura (alargaba el PDF a 3 páginas).
+    note: '',
     ...(descuentoCents > 0 ? { discountCents: descuentoCents } : {}),
     send: enviar,
     ...(regimenEspecial ? { specialRegime: true } : {}),
