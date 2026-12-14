@@ -856,3 +856,22 @@ model ObraPreparacion {
 
   @@index([projectId])
 }
+
+// Lista semanal de actividades del dueño (sección "Semana"), para ir tachando.
+model Actividad {
+  id        String    @id @default(cuid())
+  userId    String
+  semana    String // lunes de la semana, 'AAAA-MM-DD'
+  texto     String
+  area      String    @default("clientes") // clientes, facturacion, ventas, sistemas, personal
+  dia       Int? // 0 lunes ... 6 domingo; null = cualquier día
+  prioridad Boolean   @default(false)
+  nota      String?
+  hecha     Boolean   @default(false)
+  hechaEn   DateTime?
+  orden     Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, semana])
+}
