@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, sumarSemanas, etiquetaSemana, esSemana, diaDeHoy, ordenarActividades } from '../lib/semana';
+import { areaPara, esLista, lunesDe, sumarSemanas, etiquetaSemana, esSemana, diaDeHoy, ordenarActividades } from '../lib/semana';
 
 test('lunes de la semana: domingo pertenece a la semana que empezó el lunes anterior', () => {
   assert.equal(lunesDe(new Date(2026, 11, 14, 9)), '2026-12-14'); // lunes
@@ -39,4 +39,11 @@ test('orden: pendientes primero, prioridad, día, sin día al final', () => {
     { id: 'urgente', hecha: false, prioridad: true, dia: 4, orden: 0, createdAt: t },
   ]);
   assert.deepEqual(l.map(x => x.id), ['urgente', 'miercoles', 'sinDia', 'hecha']);
+});
+
+test('listas: cada una con sus áreas', () => {
+  assert.ok(esLista('laboral') && esLista('personal') && !esLista('otra'));
+  assert.equal(areaPara('personal', 'salud'), 'salud');
+  assert.equal(areaPara('personal', 'clientes'), 'familia');
+  assert.equal(areaPara('laboral', undefined), 'clientes');
 });

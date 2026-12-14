@@ -200,7 +200,7 @@ async function fetchReportData(userId: string): Promise<ReportData | null> {
 /**
  * Send email via Nodemailer
  */
-async function sendEmail(
+export async function sendEmail(
   to: string,
   subject: string,
   html: string,
