@@ -222,7 +222,9 @@ export function configFirewall(): ConfigProyecto {
 }
 
 // =================== REDES (CABLEADO ESTRUCTURADO) ===================
-// Basado en la cotización Nexxt de Omega Tech: cable, jacks, patch panel, patch cords y gabinete.
+// Criterio de diciembre 2026 (Cariports, Sherwin 2do nivel, ICG): costos Panduit de Cablecomm,
+// diseño estándar del gabinete (patch panel arriba y abajo de cada switch, un organizador por panel,
+// patch cords de 0.5 pie) y ferretería/canalización por punto (RD$500-550 con ITBIS por punto).
 
 export const entradaRedesSchema = z.object({
   puntos: z.number().int().min(1).max(96),
@@ -231,33 +233,50 @@ export const entradaRedesSchema = z.object({
 });
 export type EntradaRedes = z.infer<typeof entradaRedesSchema>;
 
-const METROS_POR_PUNTO: Record<EntradaRedes['distancia'], number> = { corta: 15, media: 35, larga: 60 };
-const PIES_ROLLO_METROS = 305; // rollo de 1000 pies
-const PUNTOS_GABINETE_PEQUENO = 24; // hasta 24 puntos cabe en el de 12U
+// Metros promedio por cable (Cariports, oficina pequeña: ~20 m por cable con la holgura)
+const METROS_POR_PUNTO: Record<EntradaRedes['distancia'], number> = { corta: 18, media: 35, larga: 60 };
+const CAJA_METROS = 305; // caja de 1000 pies
 const PUERTOS_PANEL = 24;
+
+// Switches: bloques de 48 puertos; si sobran hasta 24 puntos, uno de 24. Hasta 7 puntos, uno de 8.
+export function switchesRedes(n: number) {
+  if (n <= 7) return { s8: 1, s24: 0, s48: 0 };
+  let s48 = Math.floor(n / 48);
+  const resto = n - s48 * 48;
+  let s24 = 0;
+  if (resto > PUERTOS_PANEL) s48 += 1;
+  else if (resto > 0) s24 = 1;
+  return { s8: 0, s24, s48 };
+}
 
 export function materialesRedes(entrada: EntradaRedes): MaterialItem[] {
   const n = entrada.puntos;
-  const paneles = Math.ceil(n / PUERTOS_PANEL);
-  const masDiez = Math.ceil((n * 11) / 10);
+  const { s8, s24, s48 } = switchesRedes(n);
+  // Diseño estándar: 2 patch panels por switch (uno arriba y otro abajo), nunca menos de 1 por cada 24 puntos
+  const paneles = Math.max(2 * (s24 + s48) + s8, Math.ceil(n / PUERTOS_PANEL));
   const metros = n * METROS_POR_PUNTO[entrada.distancia] * 1.15;
   const materiales = [
-    und('Cableado', 'Rollo cable UTP Cat6 (1000 pies)', Math.ceil(metros / PIES_ROLLO_METROS), 'rollo'),
+    und('Cableado', 'Caja cable UTP Cat6 (1000 pies)', Math.ceil(metros / CAJA_METROS), 'caja'),
+    // Uno en la toma y otro en el patch panel modular, más 10%
     und('Cableado', 'Jack keystone Cat6', dobleMas10(n)),
-    und('Cableado', 'Patch cord Cat6 1 pie (gabinete)', masDiez),
-    und('Cableado', 'Patch cord Cat6 7 pies (equipo)', masDiez),
+    und('Cableado', 'Faceplate 2 puertos', Math.ceil(n / 2)),
+    und('Cableado', 'Patch cord Cat6 0.5 pie (gabinete)', Math.ceil((n * 11) / 10)),
+    // Del punto al equipo: la mitad de los puntos (salidas dobles), como en Cariports
+    und('Cableado', 'Patch cord Cat6 7 pies (equipo)', Math.ceil(n / 2)),
     und('Cableado', 'Patch panel modular 24 puertos', paneles),
     und('Gabinete', 'Organizador de cables horizontal 1U', paneles),
+    und('Canalización', 'Canalización y ferretería por punto', n, 'punto'),
   ];
-  // Switch Aruba Instant On: un puerto por punto; el enlace a internet va por un puerto libre o el SFP del 1930
-  materiales.push(n <= 7 ? und('Redes', 'Switch 8 puertos', 1) : und('Redes', 'Switch 24 puertos', Math.ceil(n / PUERTOS_SWITCH)));
-  if (entrada.gabinete === 'no') {
-    materiales.push(und('Gabinete', n <= PUNTOS_GABINETE_PEQUENO ? 'Gabinete de pared 12U' : 'Gabinete de pared 15U', 1));
-  }
+  if (s8) materiales.push(und('Redes', 'Switch 8 puertos', s8));
+  if (s24) materiales.push(und('Redes', 'Switch 24 puertos', s24));
+  if (s48) materiales.push(und('Redes', 'Switch 48 puertos', s48));
+  // Hasta 96 puntos cabe en un 12U: 4 paneles + 4 organizadores + 2 switches = 10U
+  if (entrada.gabinete === 'no') materiales.push(und('Gabinete', 'Gabinete de pared 12U abatible', 1));
   return materiales;
 }
 
 export function configRedes(entrada: EntradaRedes): ConfigProyecto {
+  const { s8, s24, s48 } = switchesRedes(entrada.puntos);
   return {
     puntos: [{ tipo: 'datos', cantidad: entrada.puntos, distancia: METROS_POR_PUNTO[entrada.distancia] }],
     categoriaCable: 'Cat6',
@@ -265,10 +284,10 @@ export function configRedes(entrada: EntradaRedes): ConfigProyecto {
     tipoCanalizacion: 'canaleta',
     reservaCable: 15,
     reservaMateriales: 10,
-    switchPuertos: 24,
+    switchPuertos: s8 ? 8 : s48 ? 48 : 24,
     switchPoE: false,
     switchPuertosPoE: 0,
-    gabineteRU: entrada.puntos <= PUNTOS_GABINETE_PEQUENO ? 12 : 15,
+    gabineteRU: 12,
     incluyeUPS: false,
     distanciaPromedio: METROS_POR_PUNTO[entrada.distancia],
     modoAvanzado: false,
@@ -383,6 +402,7 @@ const redes: Definicion<EntradaRedes> = {
     { puntos: 4, distancia: 'corta', gabinete: 'si' },
     { puntos: 24, distancia: 'media', gabinete: 'no' },
     { puntos: 48, distancia: 'media', gabinete: 'no' },
+    { puntos: 54, distancia: 'corta', gabinete: 'no' },
   ],
   ejemplo: { entrada: { puntos: 24, distancia: 'media', gabinete: 'no' }, texto: '24 puntos, distancia media, con gabinete nuevo' },
 };
