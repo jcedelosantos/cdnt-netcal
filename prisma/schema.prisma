@@ -861,6 +861,7 @@ model ObraPreparacion {
 model Actividad {
   id        String    @id @default(cuid())
   userId    String
+  lista     String    @default("laboral") // laboral, personal
   semana    String // lunes de la semana, 'AAAA-MM-DD'
   texto     String
   area      String    @default("clientes") // clientes, facturacion, ventas, sistemas, personal
@@ -874,4 +875,5 @@ model Actividad {
   updatedAt DateTime  @updatedAt
 
   @@index([userId, semana])
+  @@index([userId, lista, semana])
 }

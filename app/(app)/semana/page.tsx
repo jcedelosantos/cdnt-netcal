@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Star, Arro
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
-  AREAS, DIAS, AreaId, lunesDe, sumarSemanas, etiquetaSemana, diaDeHoy, ordenarActividades,
+  DIAS, AreaId, LISTAS, ListaId, areasDe, esLista, lunesDe, sumarSemanas, etiquetaSemana, diaDeHoy, ordenarActividades,
 } from '@/lib/semana';
 
 type Actividad = {
@@ -19,7 +19,6 @@ type Filtro = 'pendientes' | 'todas' | 'hechas';
 
 type Form = { id?: string; texto: string; area: AreaId; dia: number | null; prioridad: boolean; nota: string };
 
-const VACIO: Form = { texto: '', area: 'clientes', dia: null, prioridad: false, nota: '' };
 
 const COLOR_AREA: Record<AreaId, string> = {
   clientes: 'bg-blue-600',
@@ -27,6 +26,10 @@ const COLOR_AREA: Record<AreaId, string> = {
   ventas: 'bg-fuchsia-600',
   sistemas: 'bg-teal-600',
   personal: 'bg-slate-500',
+  familia: 'bg-rose-500',
+  salud: 'bg-emerald-600',
+  casa: 'bg-orange-500',
+  otros: 'bg-slate-500',
 };
 
 function horaCorta(iso: string) {
@@ -37,6 +40,8 @@ function horaCorta(iso: string) {
 export default function SemanaPage() {
   const hoy = lunesDe();
   const [semana, setSemana] = useState(hoy);
+  const [listaId, setListaId] = useState<ListaId>('laboral');
+  const areas = areasDe(listaId);
   const [lista, setLista] = useState<Actividad[] | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('pendientes');
   const [form, setForm] = useState<Form | null>(null);
@@ -45,10 +50,19 @@ export default function SemanaPage() {
   const [confirmarPasar, setConfirmarPasar] = useState(false);
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
 
-  const cargar = useCallback(async (s: string) => {
+  // Recordar la última lista abierta en este equipo.
+  useEffect(() => {
+    try { const g = localStorage.getItem('semana.lista'); if (esLista(g)) setListaId(g); } catch { /* sin almacenamiento */ }
+  }, []);
+  function cambiarLista(l: ListaId) {
+    setListaId(l);
+    try { localStorage.setItem('semana.lista', l); } catch { /* sin almacenamiento */ }
+  }
+
+  const cargar = useCallback(async (s: string, l: ListaId) => {
     setLista(null);
     try {
-      const r = await fetch(`/api/actividades?semana=${s}`, { cache: 'no-store' });
+      const r = await fetch(`/api/actividades?semana=${s}&lista=${l}`, { cache: 'no-store' });
       if (!r.ok) throw new Error();
       const j = await r.json();
       setLista(j.actividades);
@@ -58,7 +72,7 @@ export default function SemanaPage() {
     }
   }, []);
 
-  useEffect(() => { cargar(semana); }, [semana, cargar]);
+  useEffect(() => { cargar(semana, listaId); }, [semana, listaId, cargar]);
 
   const total = lista?.length ?? 0;
   const hechas = lista?.filter(a => a.hecha).length ?? 0;
@@ -68,7 +82,7 @@ export default function SemanaPage() {
 
   const grupos = useMemo(() => {
     const visibles = (lista ?? []).filter(a => filtro === 'todas' || (filtro === 'hechas' ? a.hecha : !a.hecha));
-    return AREAS.map(area => {
+    return areas.map(area => {
       const delArea = (lista ?? []).filter(a => a.area === area.id);
       return {
         ...area,
@@ -77,7 +91,7 @@ export default function SemanaPage() {
         items: ordenarActividades(visibles.filter(a => a.area === area.id)),
       };
     }).filter(g => g.total > 0);
-  }, [lista, filtro]);
+  }, [lista, filtro, areas]);
 
   async function patch(id: string, data: Partial<Actividad>) {
     const r = await fetch(`/api/actividades/${id}`, {
@@ -110,7 +124,7 @@ export default function SemanaPage() {
         setLista(l => l?.map(x => x.id === nueva.id ? nueva : x) ?? l);
       } else {
         const r = await fetch('/api/actividades', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ semana, ...datos }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ semana, lista: listaId, ...datos }),
         });
         if (!r.ok) throw new Error();
         const j = await r.json();
@@ -132,7 +146,7 @@ export default function SemanaPage() {
     try {
       const r = await fetch('/api/actividades', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ semana, actividades: lineas.map(texto => ({ texto, area: varias.area })) }),
+        body: JSON.stringify({ semana, lista: listaId, actividades: lineas.map(texto => ({ texto, area: varias.area })) }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Error');
       const j = await r.json();
@@ -182,7 +196,7 @@ export default function SemanaPage() {
     try {
       const r = await fetch('/api/actividades/pasar', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ desde: semana, hasta: sumarSemanas(semana, 1) }),
+        body: JSON.stringify({ desde: semana, hasta: sumarSemanas(semana, 1), lista: listaId }),
       });
       if (!r.ok) throw new Error();
       const j = await r.json();
@@ -200,6 +214,16 @@ export default function SemanaPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-28 pt-16 lg:pt-8">
+      {/* Listas */}
+      <div className="mb-3 flex gap-2" role="tablist" aria-label="Lista">
+        {LISTAS.map(l => (
+          <button key={l.id} role="tab" aria-selected={listaId === l.id} onClick={() => cambiarLista(l.id)}
+            className={`h-11 flex-1 rounded-full border text-sm font-semibold transition-colors ${listaId === l.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground'}`}>
+            {l.nombre}
+          </button>
+        ))}
+      </div>
+
       {/* Encabezado de la semana */}
       <section className="rounded-2xl bg-primary p-5 text-primary-foreground shadow-sm">
         <div className="flex items-center justify-between gap-2">
@@ -309,10 +333,10 @@ export default function SemanaPage() {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 py-3 backdrop-blur lg:left-64"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto flex max-w-2xl gap-2">
-          <Button className="h-12 flex-1 text-base" onClick={() => setForm({ ...VACIO, dia: esEstaSemana ? diaHoy : null })}>
+          <Button className="h-12 flex-1 text-base" onClick={() => setForm({ texto: '', area: areas[0].id, dia: esEstaSemana ? diaHoy : null, prioridad: false, nota: '' })}>
             <Plus className="mr-1 h-5 w-5" /> Agregar actividad
           </Button>
-          <Button variant="outline" className="h-12" onClick={() => setVarias({ texto: '', area: 'clientes' })} aria-label="Agregar varias">
+          <Button variant="outline" className="h-12" onClick={() => setVarias({ texto: '', area: areas[0].id })} aria-label="Agregar varias">
             <ListPlus className="h-5 w-5" /><span className="ml-1 hidden sm:inline">Varias</span>
           </Button>
         </div>
@@ -334,7 +358,7 @@ export default function SemanaPage() {
               <div>
                 <p className="mb-1.5 text-sm font-medium">Área</p>
                 <div className="flex flex-wrap gap-2">
-                  {AREAS.map(a => (
+                  {areas.map(a => (
                     <button key={a.id} type="button" onClick={() => setForm({ ...form, area: a.id })}
                       className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm ${form.area === a.id ? 'border-primary bg-primary/10 font-medium text-primary' : ''}`}>
                       <span className={`h-2 w-2 rounded-full ${COLOR_AREA[a.id]}`} />{a.nombre}
@@ -408,7 +432,7 @@ export default function SemanaPage() {
                 placeholder={'Una actividad por línea\nLlamar a…\nEnviar cotización a…'}
                 className="w-full rounded-lg border bg-background px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary" />
               <div className="flex flex-wrap gap-2">
-                {AREAS.map(a => (
+                {areas.map(a => (
                   <button key={a.id} type="button" onClick={() => setVarias({ ...varias, area: a.id })}
                     className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm ${varias.area === a.id ? 'border-primary bg-primary/10 font-medium text-primary' : ''}`}>
                     <span className={`h-2 w-2 rounded-full ${COLOR_AREA[a.id]}`} />{a.nombre}

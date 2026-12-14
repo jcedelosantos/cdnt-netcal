@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { esArea, esSemana } from '@/lib/semana';
+import { areaPara, esSemana, ListaId } from '@/lib/semana';
 
 async function propia(id: string) {
   const session = await getServerSession(authOptions);
@@ -16,7 +16,7 @@ async function propia(id: string) {
 
 // Marcar/desmarcar, editar o mover de semana.
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
-  const { error } = await propia(params.id);
+  const { error, actividad: actual } = await propia(params.id);
   if (error) return error;
   const b = await request.json().catch(() => ({}));
   const data: Record<string, unknown> = {};
@@ -27,7 +27,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     data.texto = t;
   }
   if (b.area !== undefined) {
-    if (!esArea(b.area)) return NextResponse.json({ error: 'Área inválida' }, { status: 400 });
+    if (areaPara(actual!.lista as ListaId, b.area) !== b.area) return NextResponse.json({ error: 'Área inválida' }, { status: 400 });
     data.area = b.area;
   }
   if (b.dia !== undefined) data.dia = Number.isInteger(b.dia) && b.dia >= 0 && b.dia <= 6 ? b.dia : null;

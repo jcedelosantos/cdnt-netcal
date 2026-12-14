@@ -3,9 +3,9 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { esSemana } from '@/lib/semana';
+import { esLista, esSemana } from '@/lib/semana';
 
-// Pasa las actividades PENDIENTES de una semana a otra ({desde, hasta}).
+// Pasa las actividades PENDIENTES de una semana a otra ({desde, hasta, lista}).
 // Las hechas se quedan en su semana como historial.
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
@@ -15,8 +15,10 @@ export async function POST(request: Request) {
   if (!esSemana(b.desde) || !esSemana(b.hasta) || b.desde === b.hasta) {
     return NextResponse.json({ error: 'Semanas inválidas' }, { status: 400 });
   }
+  const lista = b.lista ?? 'laboral';
+  if (!esLista(lista)) return NextResponse.json({ error: 'Lista inválida' }, { status: 400 });
   const r = await prisma.actividad.updateMany({
-    where: { userId, semana: b.desde, hecha: false },
+    where: { userId, lista, semana: b.desde, hecha: false },
     data: { semana: b.hasta, dia: null },
   });
   return NextResponse.json({ movidas: r.count });

@@ -2,14 +2,43 @@
 // Una semana se identifica por la fecha de su lunes, 'AAAA-MM-DD', en hora local.
 
 export const AREAS = [
+  // Lista laboral
   { id: 'clientes', nombre: 'Clientes y obras' },
   { id: 'facturacion', nombre: 'Facturación y DGII' },
   { id: 'ventas', nombre: 'Hey! y ventas' },
   { id: 'sistemas', nombre: 'Sistemas' },
-  { id: 'personal', nombre: 'Personal' },
+  { id: 'personal', nombre: 'Otros' },
+  // Lista personal
+  { id: 'familia', nombre: 'Familia' },
+  { id: 'salud', nombre: 'Salud' },
+  { id: 'casa', nombre: 'Casa y diligencias' },
+  { id: 'otros', nombre: 'Otros' },
 ] as const;
 
 export type AreaId = (typeof AREAS)[number]['id'];
+
+/** Listas separadas (cada una con sus áreas). Solo las ve el dueño de la cuenta. */
+export const LISTAS = [
+  { id: 'laboral', nombre: 'Laboral', areas: ['clientes', 'facturacion', 'ventas', 'sistemas', 'personal'] as AreaId[] },
+  { id: 'personal', nombre: 'Personal', areas: ['familia', 'salud', 'casa', 'otros'] as AreaId[] },
+] as const;
+
+export type ListaId = (typeof LISTAS)[number]['id'];
+
+export function esLista(v: unknown): v is ListaId {
+  return typeof v === 'string' && LISTAS.some(l => l.id === v);
+}
+
+export function areasDe(lista: ListaId) {
+  const ids = LISTAS.find(l => l.id === lista)!.areas;
+  return ids.map(id => AREAS.find(a => a.id === id)!);
+}
+
+/** Área válida para la lista; si no, la primera de esa lista. */
+export function areaPara(lista: ListaId, area: unknown): AreaId {
+  const ids = LISTAS.find(l => l.id === lista)!.areas;
+  return typeof area === 'string' && (ids as string[]).includes(area) ? (area as AreaId) : ids[0];
+}
 
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 
