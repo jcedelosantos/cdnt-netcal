@@ -46,3 +46,12 @@ test('sin descuento el total no cambia (margen + servicios + ITBIS por línea)',
 test('los pagos se comparan en centavos (sin errores de coma flotante)', () => {
   assert.equal(estadoPagoProyecto(30, [{ monto: 0.1 }, { monto: 0.2 }]), 'pagado');
 });
+
+import { anticiposDe } from '../lib/integ-facturacion';
+test('los pagos del proyecto van a INTEG como anticipos en centavos', () => {
+  const a = anticiposDe([
+    { concepto: 'Anticipo 60%', monto: 307638.79, fecha: new Date('2026-12-08T12:00:00Z') },
+    { concepto: '', monto: 0, fecha: '2026-12-09' },
+  ]);
+  assert.deepEqual(a, [{ date: '2026-12-08T12:00:00.000Z', amountCents: 30763879, concept: 'Anticipo 60%' }]);
+});
