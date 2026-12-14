@@ -109,3 +109,8 @@ export function ordenarActividades<T extends ActividadOrden>(lista: T[]): T[] {
     a.orden - b.orden ||
     new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 }
+
+/** ¿La actividad recurrente toca en esa semana? (desde incluida, hasta excluida) */
+export function recurrenteAplica(r: { desde: string; hasta: string | null }, semana: string): boolean {
+  return r.desde <= semana && (r.hasta === null || semana < r.hasta);
+}

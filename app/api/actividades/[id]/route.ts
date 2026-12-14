@@ -42,13 +42,47 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     data.semana = b.semana;
   }
 
+  const a = actual!;
+  let recurrenteId = a.recurrenteId;
+  if (data.semana !== undefined && recurrenteId) {
+    return NextResponse.json({ error: 'Esta se repite cada semana: no hace falta moverla' }, { status: 400 });
+  }
+
+  // Repetir cada semana: crear/reactivar la plantilla, o dejar de repetir desde la semana siguiente.
+  if (b.repetir === true) {
+    const plantilla = recurrenteId ? await prisma.actividadRecurrente.findUnique({ where: { id: recurrenteId } }) : null;
+    if (plantilla) {
+      await prisma.actividadRecurrente.update({ where: { id: plantilla.id }, data: { hasta: null } });
+    } else {
+      const nueva = await prisma.actividadRecurrente.create({
+        data: { userId: a.userId, lista: a.lista, texto: a.texto, area: a.area, dia: a.dia, prioridad: a.prioridad, nota: a.nota, desde: a.semana },
+      });
+      recurrenteId = data.recurrenteId = nueva.id as any;
+    }
+  } else if (b.repetir === false && recurrenteId) {
+    // Esta semana se queda como actividad normal; la plantilla termina aquí.
+    await prisma.actividadRecurrente.update({ where: { id: recurrenteId }, data: { hasta: a.semana } });
+    // Las copias futuras que no se han tocado se quitan.
+    await prisma.actividad.deleteMany({ where: { recurrenteId, semana: { gt: a.semana }, hecha: false } });
+    data.recurrenteId = null;
+  }
+
   const actividad = await prisma.actividad.update({ where: { id: params.id }, data });
+
+  // Cambios de texto, área, día, prioridad o nota también valen para las semanas siguientes.
+  if (recurrenteId && b.repetir !== false) {
+    const campos: Record<string, unknown> = {};
+    for (const k of ['texto', 'area', 'dia', 'prioridad', 'nota']) if (k in data) campos[k] = data[k];
+    if (Object.keys(campos).length) await prisma.actividadRecurrente.update({ where: { id: recurrenteId }, data: campos });
+  }
   return NextResponse.json({ actividad });
 }
 
 export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
-  const { error } = await propia(params.id);
+  const { error, actividad } = await propia(params.id);
   if (error) return error;
-  await prisma.actividad.delete({ where: { id: params.id } });
+  // Una copia recurrente se oculta (si se borrara, volvería a crearse al abrir la semana).
+  if (actividad!.recurrenteId) await prisma.actividad.update({ where: { id: params.id }, data: { oculta: true } });
+  else await prisma.actividad.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
