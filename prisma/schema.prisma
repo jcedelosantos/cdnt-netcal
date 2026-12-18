@@ -911,7 +911,7 @@ model ObraPuerto {
   oficina        String?  // código de la oficina (ej. O-01)
   oficinaNombre  String?
   ubicacion      String?
-  tipo           String   @default("data") // data, ap, camara, reserva, telefono, otro
+  tipo           String   @default("data") // data, ap, enlace, camara, reserva, telefono, otro
   panel          String?  // nombre del patch panel en el rack (ej. PPA)
   puertoPanel    Int?
   switchNombre   String?  // ej. SW1

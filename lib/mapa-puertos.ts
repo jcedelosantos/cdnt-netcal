@@ -12,6 +12,7 @@ export type EstadoPuerto = (typeof ESTADOS_PUERTO)[number]['id'];
 export const TIPOS_PUERTO = [
   { id: 'data', label: 'Data' },
   { id: 'ap', label: 'Access point / repetidor' },
+  { id: 'enlace', label: 'Enlace al switch (uplink)' },
   { id: 'camara', label: 'Cámara' },
   { id: 'telefono', label: 'Teléfono' },
   { id: 'reserva', label: 'Reserva' },
