@@ -29,6 +29,7 @@ import AvanceObra from './avance-obra';
 import RevisionFaltantes from './revision-faltantes';
 import AtajosObra from './atajos-obra';
 import ReportesEntrega from './reportes-entrega';
+import SeccionMapaPuertos from './mapa-puertos';
 
 const CATEGORIA_ICONS: Record<string, any> = {
   'Cableado Estructurado': Cable,
@@ -1659,6 +1660,9 @@ export default function ProjectDetailClient({ projectId }: Props) {
 
       {/* Avance de obra (solo si está activado en Configuración) */}
       <AvanceObra projectId={projectId} nombreProyecto={project?.nombre ?? ''} />
+
+      {/* Mapa de puertos / patcheo (solo si está activado en Configuración) */}
+      <SeccionMapaPuertos projectId={projectId} />
 
       {/* Propuestas vinculadas al proyecto */}
       <FadeIn>

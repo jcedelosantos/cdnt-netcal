@@ -4,12 +4,13 @@
 // sin hacer scroll. Solo muestra los que existen en la página (dependen de Configuración).
 // También baja a la sección cuando se llega con #recibos-tecnicos (ej. desde la ficha del técnico).
 import { useEffect, useState } from 'react';
-import { ClipboardCheck, PackageCheck, Receipt, FileCheck2 } from 'lucide-react';
+import { ClipboardCheck, PackageCheck, Receipt, FileCheck2, Network } from 'lucide-react';
 
 const SECCIONES = [
   { id: 'avance-obra', label: 'Avance de obra', icon: ClipboardCheck },
   { id: 'preparacion-obra', label: 'Preparación', icon: PackageCheck },
   { id: 'recibos-tecnicos', label: 'Recibos', icon: Receipt },
+  { id: 'mapa-puertos', label: 'Mapa de puertos', icon: Network },
   { id: 'reportes-entrega', label: 'Reporte de entrega', icon: FileCheck2 },
 ];
 

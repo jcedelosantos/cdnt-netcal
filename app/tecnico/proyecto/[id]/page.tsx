@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle, Briefcase, ChevronDown, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, Loader2, Minus, Plus, AlertTriangle, Briefcase, ChevronDown, Image as ImageIcon, Network, ChevronRight } from 'lucide-react';
 import { CATEGORIAS_PREP } from '@/lib/preparacion-obra';
 import { ESTADO_LABEL, fraccionTarea, tipoSiAporta } from '@/lib/avance-obra';
 
@@ -21,6 +21,7 @@ interface Tarea {
 interface ItemPrep { id: string; categoria: string; nombre: string; cantidad: number; unidad: string | null; nota: string | null; listo: boolean; listoPor: string | null }
 interface Datos {
   tecnico: { id: string; nombre: string };
+  mapaPuertos: { cables: number } | null;
   proyecto: { id: string; nombre: string; cliente: string | null; ubicacion: string | null; porcentaje: number };
   zonas: { id: string; nombre: string }[];
   preparacion: ItemPrep[];
@@ -142,6 +143,19 @@ export default function TecnicoProyecto({ params }: { params: { id: string } }) 
           <span className="font-semibold tabular-nums">{p.porcentaje}%</span>
         </div>
       </header>
+
+      {datos.mapaPuertos && (
+        <Link href={`/tecnico/proyecto/${p.id}/puertos`} className="mb-4 flex items-center gap-3 rounded-xl border bg-background p-4 shadow-sm active:bg-muted">
+          <Network className="h-5 w-5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Mapa de puertos</span>
+            <span className="block text-xs text-muted-foreground">
+              {datos.mapaPuertos.cables ? `${datos.mapaPuertos.cables} cables: panel, switch y patch cord de cada uno` : 'Rack y patcheo: anota cómo queda cada cable'}
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
 
       {datos.preparacion.length > 0 && (() => {
         const prep = datos.preparacion;

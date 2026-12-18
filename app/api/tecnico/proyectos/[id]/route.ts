@@ -42,9 +42,14 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     orderBy: { createdAt: 'desc' },
   });
   const hoy = diaRD(new Date());
+  const [u, cables] = await Promise.all([
+    prisma.user.findUnique({ where: { id: t.userId }, select: { mapaPuertos: true } }),
+    prisma.obraPuerto.count({ where: { projectId: p.id } }),
+  ]);
 
   return NextResponse.json({
     tecnico: { id: t.id, nombre: t.nombre },
+    mapaPuertos: u?.mapaPuertos ? { cables } : null,
     proyecto: { id: p.id, nombre: p.nombre, cliente: p.cliente, ubicacion: p.ubicacion, porcentaje: porcentajeAvance(p.obraTareas) },
     zonas: p.obraZonas,
     preparacion: p.obraPreparacion,
