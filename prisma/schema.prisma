@@ -29,6 +29,7 @@ model User {
   // Avance de obra (checklist por proyecto + acceso de técnicos con teléfono y PIN). Apagado por defecto.
   avanceObra          Boolean            @default(false)
   revisionFaltantes   Boolean            @default(false) // avisos de ítems que faltan en la cotización
+  mapaPuertos         Boolean            @default(false) // mapa de puertos / patcheo editable por proyecto
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
   accounts            Account[]
@@ -134,6 +135,9 @@ model Project {
   obraTareas         ObraTarea[]
   obraAvances        ObraAvance[]
   obraPreparacion    ObraPreparacion[]
+  obraPuertos        ObraPuerto[]
+  // Filas del rack para el mapa de puertos (patch panels, switches, otros), de arriba hacia abajo.
+  mapaRack           Json?
 
   @@index([userId])
   @@index([inventoryClientId])
@@ -894,4 +898,32 @@ model PagoRecurrente {
   updatedAt    DateTime @updatedAt
 
   @@index([userId])
+}
+
+// Mapa de puertos (patcheo) de la obra: cada cable con su etiqueta, oficina, puerto del patch panel,
+// puerto del switch y color del patch cord. Lo editan la oficina y los técnicos (/tecnico, sin precios).
+// "plan" guarda cómo se planificó, para que el reporte de entrega muestre los cambios hechos en obra.
+model ObraPuerto {
+  id             String   @id @default(cuid())
+  projectId      String
+  orden          Int      @default(0)
+  etiqueta       String
+  oficina        String?  // código de la oficina (ej. O-01)
+  oficinaNombre  String?
+  ubicacion      String?
+  tipo           String   @default("data") // data, ap, camara, reserva, telefono, otro
+  panel          String?  // nombre del patch panel en el rack (ej. PPA)
+  puertoPanel    Int?
+  switchNombre   String?  // ej. SW1
+  puertoSwitch   Int?
+  colorCord      String?
+  estado         String   @default("por_hacer") // por_hacer, patcheado, sin_patch, fuera_panel
+  nota           String?
+  plan           Json?
+  actualizadoPor String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }

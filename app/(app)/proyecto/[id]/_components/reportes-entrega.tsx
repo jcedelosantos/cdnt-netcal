@@ -31,6 +31,12 @@ export default function ReportesEntrega({ projectId }: { projectId: string }) {
     if (r.ok) setDatos(await r.json());
   }, [base]);
   useEffect(() => { cargar(); }, [cargar]);
+  // El mapa de puertos guarda aquí su PDF: recargar la lista cuando avisa.
+  useEffect(() => {
+    const f = () => { cargar(); };
+    window.addEventListener('reportes-entrega:recargar', f);
+    return () => window.removeEventListener('reportes-entrega:recargar', f);
+  }, [cargar]);
 
   const subir = async (files: File[]) => {
     if (!files.length) return;

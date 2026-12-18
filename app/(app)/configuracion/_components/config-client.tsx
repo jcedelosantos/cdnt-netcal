@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FadeIn } from '@/components/ui/animate';
-import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff, HardHat, ListChecks } from 'lucide-react';
+import { Building2, Save, Upload, Trash2, Image as ImageIcon, CreditCard, CalendarClock, UserCog, Eye, EyeOff, HardHat, ListChecks, Network } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useSession } from 'next-auth/react';
 
@@ -25,6 +25,7 @@ interface EmpresaConfig {
   validezCotizacion: number;
   avanceObra: boolean;
   revisionFaltantes: boolean;
+  mapaPuertos: boolean;
 }
 
 const VACIO: EmpresaConfig = {
@@ -34,6 +35,7 @@ const VACIO: EmpresaConfig = {
   validezCotizacion: 30,
   avanceObra: false,
   revisionFaltantes: false,
+  mapaPuertos: false,
 };
 
 export default function ConfigClient() {
@@ -72,6 +74,7 @@ export default function ConfigClient() {
           validezCotizacion: data.config.validezCotizacion ?? 30,
           avanceObra: !!data.config.avanceObra,
           revisionFaltantes: !!data.config.revisionFaltantes,
+          mapaPuertos: !!data.config.mapaPuertos,
         });
       }
     } catch {
@@ -293,6 +296,28 @@ export default function ConfigClient() {
                   toast.success(v ? 'Avance de obra activado' : 'Avance de obra apagado');
                 }}
                 aria-label="Activar avance de obra"
+              />
+            </div>
+            <div className="flex items-start justify-between gap-4 border-t pt-3">
+              <div className="text-sm">
+                <p className="font-medium flex items-center gap-1.5"><Network className="h-4 w-4 text-primary" /> Mapa de puertos (patcheo)</p>
+                <p className="text-muted-foreground">
+                  Muestra el "Mapa de puertos" en cada proyecto: rack visual, cada cable con su etiqueta, puerto del patch panel,
+                  puerto del switch y color del patch cord. Los técnicos lo editan desde <span className="font-mono">/tecnico</span> y
+                  el reporte de entrega sale de esos datos, con los cambios hechos en obra.
+                </p>
+              </div>
+              <Switch
+                checked={config.mapaPuertos}
+                onCheckedChange={async (v) => {
+                  setConfig((prev) => ({ ...prev, mapaPuertos: v }));
+                  const res = await fetch('/api/configuracion', {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapaPuertos: v }),
+                  });
+                  if (!res.ok) { toast.error('No se pudo guardar'); setConfig((prev) => ({ ...prev, mapaPuertos: !v })); return; }
+                  toast.success(v ? 'Mapa de puertos activado' : 'Mapa de puertos apagado');
+                }}
+                aria-label="Activar mapa de puertos"
               />
             </div>
           </CardContent>
