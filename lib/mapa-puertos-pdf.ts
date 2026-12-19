@@ -136,7 +136,17 @@ export async function generarMapaPuertosPDF({ empresa, proyecto, rack, puertos }
   });
 
   // ---- Cambios hechos en obra
-  const cambios = orden.flatMap((p) => cambiosVsPlan(p).map((c) => [p.etiqueta, c.campo, c.antes, c.ahora, p.actualizadoPor ?? '']));
+  // Una fila por cable con todo lo que cambió, para que el reporte no se alargue.
+  const cambios = orden
+    .map((p) => ({ p, cs: cambiosVsPlan(p) }))
+    .filter((x) => x.cs.length)
+    .map(({ p, cs }) => [
+      p.etiqueta,
+      cs.map((c) => c.campo).join(', '),
+      cs.map((c) => `${c.campo}: ${c.antes}`).join('\n'),
+      cs.map((c) => `${c.campo}: ${c.ahora}`).join('\n') + (p.nota ? `\n${p.nota}` : ''),
+      p.actualizadoPor ?? '',
+    ]);
   const agregados = orden.filter((p) => !p.plan);
   let yy = (doc as any).lastAutoTable.finalY + 8;
   if (yy > H - 30) { doc.addPage(); yy = 16; }
