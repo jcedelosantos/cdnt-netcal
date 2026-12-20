@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { HardHat, LogOut, MapPin, ChevronRight, Loader2, Receipt } from 'lucide-react';
+import MisDias from './_components/mis-dias';
 
 interface Proyecto { id: string; nombre: string; cliente: string | null; ubicacion: string | null; porcentaje: number; tareas: number; pendientes: number; mias: number }
 
@@ -87,6 +88,7 @@ export default function TecnicoInicio() {
         </div>
         <Button variant="ghost" size="sm" onClick={salir}><LogOut className="mr-1 h-4 w-4" /> Salir</Button>
       </header>
+      <MisDias />
       <Link href="/tecnico/recibos" className="mb-5 flex items-center gap-3 rounded-xl border bg-background p-4 shadow-sm active:bg-muted">
         <Receipt className="h-5 w-5 text-primary" />
         <span className="flex-1 font-semibold">Mis recibos de pago</span>

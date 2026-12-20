@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import DiasMarcados from './dias-marcados';
 import { Receipt, Plus, Send, Copy, MessageCircle, CheckCircle2, Clock, Trash2, Banknote, Undo2, FileText, SlidersHorizontal, Paperclip } from 'lucide-react';
 
 interface Tec { id: string; nombre: string; telefono: string | null; tarifaDiaria: number; asignado: boolean }
@@ -167,6 +168,7 @@ export default function RecibosTecnicos({ projectId }: { projectId: string }) {
         <p className="text-sm text-muted-foreground">Cada técnico ve su recibo en el celular y marca la casilla para aprobar el monto. Aquí ves quién aprobó.</p>
       </CardHeader>
       <CardContent className="space-y-4">
+        <DiasMarcados projectId={projectId} onGenerado={cargar} />
         {datos.periodos.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Todavía no hay recibos en este proyecto.</p>}
         {datos.periodos.map((p) => {
           const aprobados = p.recibos.filter((r) => r.aprobado).length;
