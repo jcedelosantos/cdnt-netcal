@@ -67,6 +67,8 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
   const [acceso, setAcceso] = useState<{ t: Asignado; telefono: string; pin: string; listo?: boolean } | null>(null);
   const [tecnicoNuevo, setTecnicoNuevo] = useState('');
   const [diasVisibles, setDiasVisibles] = useState(5);
+  // Foto de evidencia abierta dentro de la página (en el celular, abrirla aparte dejaba sin forma de volver).
+  const [foto, setFoto] = useState<string | null>(null);
 
   const base = `/api/projects/${projectId}/obra`;
   const cargar = useCallback(async () => {
@@ -387,10 +389,10 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
                             {a.nota && <p className="text-xs text-muted-foreground">{a.nota}</p>}
                           </div>
                           {a.conFoto && (
-                            <a href={`${base}/fotos/${a.id}`} target="_blank" rel="noreferrer" className="shrink-0" aria-label="Ver foto">
+                            <button type="button" onClick={() => setFoto(`${base}/fotos/${a.id}`)} className="shrink-0" aria-label="Ver foto">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img src={`${base}/fotos/${a.id}`} alt="Foto del avance" loading="lazy" className="h-14 w-14 rounded object-cover border" />
-                            </a>
+                            </button>
                           )}
                         </li>
                       );
@@ -409,6 +411,19 @@ export default function AvanceObra({ projectId, nombreProyecto }: { projectId: s
       <RecibosTecnicos projectId={projectId} />
 
       {/* Editar / nueva tarea */}
+      <Dialog open={!!foto} onOpenChange={(o) => !o && setFoto(null)}>
+        <DialogContent className="max-w-3xl p-2 sm:p-4">
+          <DialogHeader className="flex flex-row items-center justify-between space-y-0 px-2">
+            <DialogTitle className="text-base">Foto del avance</DialogTitle>
+            <Button variant="outline" size="sm" className="mr-8" onClick={() => setFoto(null)}>Cerrar</Button>
+          </DialogHeader>
+          {foto && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={foto} alt="Foto del avance" className="max-h-[75vh] w-full rounded object-contain" onClick={() => setFoto(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!tareaEdit} onOpenChange={(o) => !o && setTareaEdit(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
