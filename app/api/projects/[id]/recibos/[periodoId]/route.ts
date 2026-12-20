@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { duenoDelProyecto } from '@/lib/obra-dueno';
+import { MARCA_TECNICO } from '@/lib/dias-tecnico';
 
 async function periodoDelProyecto(userId: string, projectId: string, periodoId: string) {
   return prisma.periodoPago.findFirst({
@@ -80,6 +81,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string; 
   await prisma.$transaction([
     prisma.recibo.deleteMany({ where: { periodoPagoId: p.id } }),
     prisma.anticipo.updateMany({ where: { periodoPagoId: p.id }, data: { estado: 'pendiente', periodoPagoId: null } }),
+    // Los días que marcó el técnico no se borran: vuelven a "validado" para el próximo recibo.
+    prisma.jornada.updateMany({ where: { periodoPagoId: p.id, observaciones: MARCA_TECNICO }, data: { periodoPagoId: null, estado: 'validado', totalJornada: 0 } }),
     prisma.jornada.deleteMany({ where: { periodoPagoId: p.id } }),
     prisma.periodoPago.delete({ where: { id: p.id } }),
   ]);

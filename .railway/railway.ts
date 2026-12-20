@@ -10,7 +10,7 @@ export default defineRailway(() => {
     build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile", watchPatterns: ["/cron/**"] },
     start: "/bin/sh /run.sh",
     replicas: { "sfo": 1 },
-    deploy: { cronSchedule: "17 9 * * *", restartPolicyType: "NEVER" },
+    deploy: { cronSchedule: "17 9,22 * * *", restartPolicyType: "NEVER" },
   });
   const NetPlanner = service("NetPlanner", {
     source: github("jcedelosantos/cdnt-netcal", { branch: "main", checkSuites: false }),
